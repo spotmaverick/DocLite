@@ -2,30 +2,35 @@ export type SourceFontKey = 'mono' | 'yahei' | 'song' | 'kai' | 'serif';
 
 export const SOURCE_FONT_KEY = 'doclite.sourceFont';
 
-export const SOURCE_FONTS: ReadonlyArray<{ key: SourceFontKey; label: string; stack: string }> = [
+export const SOURCE_FONTS: ReadonlyArray<{ key: SourceFontKey; label: string; labelEn: string; stack: string }> = [
   {
     key: 'mono',
     label: '等宽 Consolas',
+    labelEn: 'Monospace (Consolas)',
     stack: "'Cascadia Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace"
   },
   {
     key: 'yahei',
     label: '微软雅黑',
+    labelEn: 'Microsoft YaHei',
     stack: "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif"
   },
   {
     key: 'song',
     label: '宋体',
+    labelEn: 'SimSun',
     stack: "SimSun, 'Songti SC', 'Noto Serif CJK SC', serif"
   },
   {
     key: 'kai',
     label: '楷体',
+    labelEn: 'KaiTi',
     stack: "KaiTi, 'Kaiti SC', STKaiti, serif"
   },
   {
     key: 'serif',
     label: '系统衬线',
+    labelEn: 'System serif',
     stack: "Georgia, 'Times New Roman', 'Noto Serif CJK SC', serif"
   }
 ];

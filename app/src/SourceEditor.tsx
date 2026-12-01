@@ -6,26 +6,29 @@ import {
   SOURCE_FONTS,
   type SourceFontKey
 } from './sourceHighlight';
+import { translate, type Language } from './i18n';
 
 export function SourceFontPicker({
   value,
-  onChange
+  onChange,
+  language = 'zh'
 }: {
   value: SourceFontKey;
   onChange: (value: SourceFontKey) => void;
+  language?: Language;
 }) {
   return (
-    <label className="source-font-picker" title="选择 Markdown 源码字体">
+    <label className="source-font-picker" title={translate(language, '选择Markdown源码字体')}>
       <Type size={12} aria-hidden="true" />
-      <span className="sr-only">源码字体</span>
+      <span className="sr-only">{translate(language, '源码字体')}</span>
       <select
-        aria-label="源码字体"
+        aria-label={translate(language, '源码字体')}
         value={value}
         onChange={(event) => onChange(event.target.value as SourceFontKey)}
       >
         {SOURCE_FONTS.map((font) => (
           <option key={font.key} value={font.key}>
-            {font.label}
+            {language === 'en' ? font.labelEn : font.label}
           </option>
         ))}
       </select>
@@ -42,7 +45,8 @@ export function SourceEditor({
   fontSize,
   paged,
   pageHeight,
-  ariaLabel = 'Markdown 源码'
+  ariaLabel = 'Markdown 源码',
+  language = 'zh'
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -53,6 +57,7 @@ export function SourceEditor({
   paged: boolean;
   pageHeight: number;
   ariaLabel?: string;
+  language?: Language;
 }) {
   const backdropRef = useRef<HTMLPreElement | null>(null);
   const highlighted = useMemo(() => highlightMarkdown(value), [value]);
@@ -87,7 +92,7 @@ export function SourceEditor({
       <textarea
         ref={textareaRef}
         className="source-editor"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel === 'Markdown 源码' ? translate(language, 'Markdown源码') : ariaLabel}
         value={value}
         style={sharedStyle}
         onChange={(event) => onChange(event.target.value)}

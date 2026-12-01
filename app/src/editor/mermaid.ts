@@ -1,4 +1,5 @@
 import mermaid from 'mermaid';
+import { mermaidErrorCardHtml } from './syntaxTypes';
 
 let initializedTheme = '';
 let sequence = 0;
@@ -18,17 +19,19 @@ function ensureInitialized() {
       theme === 'dark'
         ? undefined
         : {
-            primaryColor: '#d6e7d2',
-            primaryTextColor: '#1f3125',
-            primaryBorderColor: '#4f7a52',
-            lineColor: '#526c59',
-            secondaryColor: '#c3dfc0',
-            tertiaryColor: '#e7efe4',
+            // Keep diagrams visually identical in light and eye-care modes.
+            // Eye care only tints the page/background, never foreground art.
+            primaryColor: '#f1f4f9',
+            primaryTextColor: '#1f2328',
+            primaryBorderColor: '#8c959f',
+            lineColor: '#57606a',
+            secondaryColor: '#eef1f5',
+            tertiaryColor: '#ffffff',
             background: '#ffffff',
             mainBkg: '#ffffff',
-            nodeBorder: '#7d9b81',
-            clusterBkg: '#f4f8f3',
-            clusterBorder: '#afcbb1',
+            nodeBorder: '#8c959f',
+            clusterBkg: '#f6f8fa',
+            clusterBorder: '#d0d7de',
             edgeLabelBackground: '#ffffff'
           }
   });
@@ -48,8 +51,9 @@ export async function hydrateMermaid(root: ParentNode | null): Promise<void> {
     nodes.map(async (element) => {
       const code = element.dataset.code || '';
       if (!code.trim()) {
-        element.innerHTML = '<div class="mermaid-error">Mermaid 内容为空</div>';
+        element.innerHTML = mermaidErrorCardHtml();
         element.dataset.rendered = '1';
+        element.classList.add('mermaid-failed');
         return;
       }
       if (element.dataset.rendered === '1') return;
@@ -63,21 +67,12 @@ export async function hydrateMermaid(root: ParentNode | null): Promise<void> {
         element.innerHTML = result.svg;
         element.dataset.rendered = '1';
         element.classList.remove('mermaid-failed');
-      } catch (error) {
+      } catch {
         if ((element.dataset.code || '') !== expected || element.dataset.renderToken !== renderToken) return;
-        element.innerHTML = `<div class="mermaid-error">Mermaid 解析失败：${escapeHtml(
-          String((error as Error)?.message || error)
-        )}</div>`;
+        element.innerHTML = mermaidErrorCardHtml();
         element.dataset.rendered = '1';
         element.classList.add('mermaid-failed');
       }
     })
   );
-}
-
-function escapeHtml(text: string) {
-  return text.replace(/[&<>"']/g, (char) => {
-    const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-    return map[char];
-  });
 }

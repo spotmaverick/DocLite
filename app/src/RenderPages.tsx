@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { pageMetrics, type PageSetup } from './pageSetup';
+import { pageNumberLabel, translate, type Language } from './i18n';
 
 const PAGE_GAP = 22;
 
@@ -18,7 +19,8 @@ export function RenderPages({
   gapHidden,
   onToggleGap,
   zoom = 1,
-  revision = 0
+  revision = 0,
+  language = 'zh'
 }: {
   paperRef: React.RefObject<HTMLElement | null>;
   hostRef: React.RefObject<HTMLElement | null>;
@@ -28,6 +30,7 @@ export function RenderPages({
   onToggleGap: () => void;
   zoom?: number;
   revision?: number;
+  language?: Language;
 }) {
   const [pageCount, setPageCount] = useState(1);
   const [pushCss, setPushCss] = useState('');
@@ -138,20 +141,13 @@ export function RenderPages({
                 width: metrics.widthPx
               }}
             />
-            <span
-              className="render-page-label"
-              aria-hidden="true"
-              style={{ top: dataTop(index, metrics.heightPx, gap) + 10 }}
-            >
-              第 {index + 1} 页
-            </span>
             {index < pageCount - 1 ? (
               <div
                 className="render-page-gap"
                 role="button"
                 tabIndex={0}
-                aria-label={gapHidden ? '双击展开页间空白' : '双击隐藏页间空白'}
-                title={gapHidden ? '双击展开页间空白' : '双击隐藏页间空白'}
+                aria-label={translate(language, gapHidden ? '双击展开页间空白' : '双击隐藏页间空白')}
+                title={translate(language, gapHidden ? '双击展开页间空白' : '双击隐藏页间空白')}
                 style={{ top: dataTop(index, metrics.heightPx, gap) + metrics.heightPx, height: Math.max(gap, 8) }}
                 onDoubleClick={(event) => {
                   event.preventDefault();
@@ -166,6 +162,17 @@ export function RenderPages({
               />
             ) : null}
           </React.Fragment>
+        ))}
+      </div>
+      <div className="render-page-labels" aria-hidden="true">
+        {Array.from({ length: pageCount }, (_, index) => (
+          <span
+            key={index}
+            className="render-page-label"
+            style={{ top: dataTop(index, metrics.heightPx, gap) + metrics.heightPx - 30 }}
+          >
+            {pageNumberLabel(language, index + 1)}
+          </span>
         ))}
       </div>
     </>

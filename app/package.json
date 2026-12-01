@@ -1,6 +1,6 @@
 {
   "name": "doc-lite",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "description": "小文 Doc Lite - 轻量 Markdown 桌面编辑器",
   "main": "electron/main.js",
@@ -60,14 +60,18 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis",
+      "target": [
+        "nsis",
+        "portable"
+      ],
       "icon": "build/icons/icon.ico"
     },
     "nsis": {
-      "shortcutName": "小文 Doc Lite"
+      "shortcutName": "小文 Doc Lite",
+      "artifactName": "DocLite-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "${productName} ${version} 绿色版.${ext}"
+      "artifactName": "DocLite-Portable-${version}.${ext}"
     },
     "mac": {
       "target": "dmg",

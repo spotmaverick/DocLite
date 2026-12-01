@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { Language } from './i18n';
 
 export type PageSizeKey = 'A4' | 'A5' | 'Letter';
 
@@ -105,8 +106,9 @@ export function pageMetrics(setup: PageSetup): PageMetrics {
   };
 }
 
-export function pageSetupLabel(setup: PageSetup): string {
-  return `${setup.size} ${setup.landscape ? '横向' : '纵向'}`;
+export function pageSetupLabel(setup: PageSetup, language: Language = 'zh'): string {
+  const orientation = language === 'en' ? (setup.landscape ? 'Landscape' : 'Portrait') : setup.landscape ? '横向' : '纵向';
+  return `${setup.size} ${orientation}`;
 }
 
 export function pageSetupPayload(setup: PageSetup) {

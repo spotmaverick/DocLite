@@ -9,6 +9,8 @@ import { Fragment, Node as PMNode, Slice } from 'prosemirror-model';
 import { schema } from './schema';
 import { parseMarkdown } from './markdown';
 import { hydrateMermaid } from './mermaid';
+import { MathNodeView } from './mathNodeView';
+import type { SyntaxEditRequest } from './syntaxTypes';
 
 export type PasteMode = 'rich' | 'plain' | 'markdown' | 'image';
 
@@ -94,9 +96,17 @@ class CodeBlockNodeView implements NodeView {
   contentDOM: HTMLElement;
   private pre: HTMLElement;
   private preview: HTMLElement | null = null;
+  private readonly getPos: () => number | undefined;
+  private readonly onOpenSyntaxEditor?: (request: SyntaxEditRequest) => void;
 
-  constructor(node: PMNode) {
+  constructor(
+    node: PMNode,
+    getPos: () => number | undefined,
+    onOpenSyntaxEditor?: (request: SyntaxEditRequest) => void
+  ) {
     this.node = node;
+    this.getPos = getPos;
+    this.onOpenSyntaxEditor = onOpenSyntaxEditor;
     this.dom = document.createElement('div');
     this.dom.className = 'code-block-view';
     this.pre = document.createElement('pre');
@@ -121,13 +131,19 @@ class CodeBlockNodeView implements NodeView {
     if (!this.preview) {
       this.preview = document.createElement('div');
       this.preview.className = 'mermaid-node-preview';
+      this.preview.setAttribute('role', 'button');
+      this.preview.tabIndex = 0;
+      this.preview.title = document.documentElement.lang === 'en' ? 'Click to edit Mermaid source' : '点击编辑 Mermaid 源码';
       const label = document.createElement('div');
       label.className = 'mermaid-node-label';
-      label.textContent = 'Mermaid 图 · 下方源码可编辑';
+      label.innerHTML =
+        '<span class="i18n-zh">Mermaid 图 · 点击图形编辑</span><span class="i18n-en">Mermaid diagram · click to edit</span>';
       const canvas = document.createElement('div');
       canvas.className = 'mermaid-canvas';
       canvas.contentEditable = 'false';
       this.preview.append(label, canvas);
+      this.preview.addEventListener('click', this.handleActivate);
+      this.preview.addEventListener('keydown', this.handleKeyDown);
       this.dom.insertBefore(this.preview, this.pre);
     }
     const canvas = this.preview.querySelector<HTMLElement>('.mermaid-canvas');
@@ -142,6 +158,38 @@ class CodeBlockNodeView implements NodeView {
     }, 40);
   }
 
+  private handleActivate = (event: Event) => {
+    if (!this.isMermaid) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.openEditor();
+  };
+
+  private handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.openEditor();
+  };
+
+  private openEditor() {
+    if (!this.onOpenSyntaxEditor) return;
+    const pos = this.getPos();
+    if (typeof pos !== 'number') return;
+    const anchorElement = this.preview || this.dom;
+    const rect = anchorElement.getBoundingClientRect();
+    this.onOpenSyntaxEditor({
+      kind: 'mermaid',
+      pos,
+      value: this.node.textContent,
+      anchor: { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+    });
+  }
+
+  stopEvent(event: Event): boolean {
+    return Boolean(this.preview && this.preview.contains(event.target as Node));
+  }
+
   update(node: PMNode): boolean {
     if (node.type !== this.node.type) return false;
     this.node = node;
@@ -151,6 +199,11 @@ class CodeBlockNodeView implements NodeView {
 
   ignoreMutation(mutation: any): boolean {
     return mutation.type === 'selection' || (this.preview?.contains(mutation.target as Node) ?? false);
+  }
+
+  destroy() {
+    this.preview?.removeEventListener('click', this.handleActivate);
+    this.preview?.removeEventListener('keydown', this.handleKeyDown);
   }
 }
 
@@ -182,7 +235,10 @@ export function mountEditor(
   element: HTMLElement,
   initialDoc: PMNode,
   dispatchTransaction: (state: EditorState) => void,
-  options: { getPasteMode?: () => PasteMode } = {}
+  options: {
+    getPasteMode?: () => PasteMode;
+    onOpenSyntaxEditor?: (request: SyntaxEditRequest) => void;
+  } = {}
 ): EditorHandle {
   let state = createEditorState(initialDoc);
   const view = new EditorView(element, {
@@ -227,7 +283,12 @@ export function mountEditor(
       return false;
     },
     nodeViews: {
-      code_block: (node) => new CodeBlockNodeView(node)
+      code_block: (node, _view, getPos) =>
+        new CodeBlockNodeView(node, getPos, options.onOpenSyntaxEditor),
+      math_inline: (node, editorView, getPos) =>
+        new MathNodeView(node, editorView, getPos, options.onOpenSyntaxEditor),
+      math_block: (node, editorView, getPos) =>
+        new MathNodeView(node, editorView, getPos, options.onOpenSyntaxEditor)
     },
     attributes: {
       class: 'ProseMirror doclite-editor',

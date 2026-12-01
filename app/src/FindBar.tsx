@@ -3,6 +3,7 @@ import { EditorView } from 'prosemirror-view';
 import { TextSelection } from 'prosemirror-state';
 import { schema } from './editor/schema';
 import { Search, ChevronUp, ChevronDown, X, Replace } from 'lucide-react';
+import { translate, type Language } from './i18n';
 
 const MAX_MATCHES = 5000;
 
@@ -175,7 +176,8 @@ export function FindBar({
   onSourceChange,
   revision,
   onClose,
-  onToggleReplace
+  onToggleReplace,
+  language = 'zh'
 }: {
   open: boolean;
   replaceOpen: boolean;
@@ -189,7 +191,9 @@ export function FindBar({
   revision: number;
   onClose: () => void;
   onToggleReplace: () => void;
+  language?: Language;
 }) {
+  const t = (zh: string) => translate(language, zh);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -291,12 +295,12 @@ export function FindBar({
 
   const targetLabel =
     target === 'editor'
-      ? '渲染'
+      ? t('渲染')
       : target === 'source'
-        ? '源码'
+        ? t('源码')
         : target === 'reading'
-          ? '阅读'
-          : '对照渲染';
+          ? t('阅读')
+          : t('对照渲染');
 
   function reveal(match: FindMatch | undefined) {
     if (!match) return;
@@ -387,15 +391,15 @@ export function FindBar({
   };
 
   return open ? (
-    <div className={`findbar ${replaceOpen ? 'with-replace' : ''}`} role="search" aria-label="查找与替换">
+    <div className={`findbar ${replaceOpen ? 'with-replace' : ''}`} role="search" aria-label={t('查找与替换')}>
       <div className="findbar-row">
         <Search size={15} className="findbar-icon" />
         <input
           ref={inputRef}
           className="findbar-input"
           value={query}
-          placeholder="查找内容"
-          aria-label="查找内容"
+          placeholder={t('查找内容')}
+          aria-label={t('查找内容')}
           onChange={(event) => {
             setQuery(event.target.value);
             selectFirstRef.current = true;
@@ -413,15 +417,15 @@ export function FindBar({
         <span className="findbar-count" aria-live="polite">
           {query ? `${matches.length ? Math.min(index + 1, matches.length) : 0}/${matches.length}` : ''}
         </span>
-        <button className="findbar-iconbtn" title="上一个" aria-label="上一个" onClick={() => move(-1)} disabled={!matches.length}>
+        <button className="findbar-iconbtn" title={t('上一个')} aria-label={t('上一个')} onClick={() => move(-1)} disabled={!matches.length}>
           <ChevronUp size={15} />
         </button>
-        <button className="findbar-iconbtn" title="下一个" aria-label="下一个" onClick={() => move(1)} disabled={!matches.length}>
+        <button className="findbar-iconbtn" title={t('下一个')} aria-label={t('下一个')} onClick={() => move(1)} disabled={!matches.length}>
           <ChevronDown size={15} />
         </button>
         <button
           className={`findbar-toggle ${caseSensitive ? 'active' : ''}`}
-          title="区分大小写"
+          title={t('区分大小写')}
           aria-pressed={caseSensitive}
           onClick={() => setCaseSensitive((value) => !value)}
         >
@@ -429,16 +433,16 @@ export function FindBar({
         </button>
         <button
           className={`findbar-toggle ${wholeWord ? 'active' : ''}`}
-          title="全字匹配"
+          title={t('全字匹配')}
           aria-pressed={wholeWord}
           onClick={() => setWholeWord((value) => !value)}
         >
-          全词
+          {t('全词')}
         </button>
         {viewMode === 'compare' ? (
           <button
             className="findbar-toggle active"
-            title="切换查找的栏"
+            title={t('切换查找的栏')}
             onClick={() => onChangeCompareSide(compareSide === 'source' ? 'render' : 'source')}
           >
             {targetLabel}
@@ -446,21 +450,21 @@ export function FindBar({
         ) : (
           <span className="findbar-target">{targetLabel}</span>
         )}
-        <button className="findbar-iconbtn" title="替换" aria-label="替换" onClick={openReplace}>
+        <button className="findbar-iconbtn" title={t('替换')} aria-label={t('替换')} onClick={openReplace}>
           <Replace size={15} />
         </button>
-        <button className="findbar-iconbtn" title="关闭查找" aria-label="关闭查找" onClick={onClose}>
+        <button className="findbar-iconbtn" title={t('关闭查找')} aria-label={t('关闭查找')} onClick={onClose}>
           <X size={15} />
         </button>
       </div>
       {replaceOpen ? (
         <div className="findbar-row findbar-replace-row">
-          <span className="findbar-replace-label">替换为</span>
+          <span className="findbar-replace-label">{t('替换为')}</span>
           <input
             className="findbar-input"
             value={replaceText}
-            placeholder={replaceDisabled ? '当前预览只读，不能替换' : '替换内容'}
-            aria-label="替换内容"
+            placeholder={replaceDisabled ? t('当前预览只读不能替换') : t('替换内容')}
+            aria-label={t('替换内容')}
             disabled={replaceDisabled}
             onChange={(event) => setReplaceText(event.target.value)}
             onKeyDown={(event) => {
@@ -471,12 +475,12 @@ export function FindBar({
             }}
           />
           <button className="findbar-action" onClick={replaceCurrent} disabled={!matches.length || replaceDisabled}>
-            替换
+            {t('替换')}
           </button>
           <button className="findbar-action" onClick={replaceAll} disabled={!matches.length || replaceDisabled}>
-            全部替换
+            {t('全部替换')}
           </button>
-          {replaceDisabled ? <span className="findbar-hint">预览只读</span> : null}
+          {replaceDisabled ? <span className="findbar-hint">{t('预览只读')}</span> : null}
         </div>
       ) : null}
     </div>

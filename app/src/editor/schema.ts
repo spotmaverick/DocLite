@@ -2,19 +2,22 @@ import { Schema } from 'prosemirror-model';
 import { safeHref, safeImageSrc } from './url';
 import { tableNodes } from 'prosemirror-tables';
 import katex from 'katex';
+import { formulaErrorCardHtml } from './syntaxTypes';
 
 function renderMath(latex: string, displayMode: boolean): HTMLElement {
   const host = document.createElement(displayMode ? 'div' : 'span');
   host.className = displayMode ? 'math-block' : 'math-inline';
   host.dataset.latex = latex;
   try {
+    if (!latex.trim()) throw new Error('Empty formula');
     host.innerHTML = katex.renderToString(latex, {
-      throwOnError: false,
+      throwOnError: true,
       displayMode,
       strict: 'ignore'
     });
   } catch {
-    host.textContent = displayMode ? `$$${latex}$$` : `$${latex}$`;
+    host.classList.add('math-node-error');
+    host.innerHTML = formulaErrorCardHtml();
   }
   return host;
 }
