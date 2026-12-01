@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="shell" x1="260" y1="100" x2="780" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3F8DD1"/>
+      <stop offset="0.42" stop-color="#2368AA"/>
+      <stop offset="0.78" stop-color="#174F86"/>
+      <stop offset="1" stop-color="#0F3A66"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="270" y1="110" x2="760" y2="890" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B7DCF8"/>
+      <stop offset="0.55" stop-color="#6EA9D9"/>
+      <stop offset="1" stop-color="#2F6EA8"/>
+    </linearGradient>
+    <radialGradient id="face" cx="430" cy="330" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4C9ADD" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#0C3057" stop-opacity="0.22"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1="420" y1="200" x2="610" y2="700" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF6DC"/>
+      <stop offset="0.5" stop-color="#F1E2BE"/>
+      <stop offset="1" stop-color="#D8C39A"/>
+    </linearGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0B2340" flood-opacity="0.38"/>
+    </filter>
+    <filter id="carve" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#06192E" flood-opacity="0.55"/>
+      <feDropShadow dx="0" dy="-3" stdDeviation="2" flood-color="#8FC3EA" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#drop)">
+    <!-- 龟腹甲轮廓：圆顶、宽肩、微收腰、双瓣底与中央缺刻 -->
+    <path d="M512 104
+      C430 104 380 138 346 190
+      C316 236 318 286 294 326
+      C266 372 238 414 238 466
+      C238 514 260 548 296 574
+      C334 602 358 638 364 684
+      C370 740 398 806 448 844
+      C470 872 490 884 512 842
+      C534 884 554 872 576 844
+      C626 806 654 740 660 684
+      C666 638 690 602 728 574
+      C764 548 786 514 786 466
+      C786 414 758 372 730 326
+      C706 286 708 236 678 190
+      C644 138 594 104 512 104 Z"
+      fill="url(#shell)" stroke="url(#rim)" stroke-width="10"/>
+    <path d="M512 104
+      C430 104 380 138 346 190
+      C316 236 318 286 294 326
+      C266 372 238 414 238 466
+      C238 514 260 548 296 574
+      C334 602 358 638 364 684
+      C370 740 398 806 448 844
+      C470 872 490 884 512 842
+      C534 884 554 872 576 844
+      C626 806 654 740 660 684
+      C666 638 690 602 728 574
+      C764 548 786 514 786 466
+      C786 414 758 372 730 326
+      C706 286 708 236 678 190
+      C644 138 594 104 512 104 Z"
+      fill="url(#face)"/>
+
+    <!-- 盾片分界：中缝、横缝与两侧甲片 -->
+    <g fill="none" stroke="#0C3057" stroke-opacity="0.32" stroke-width="4">
+      <path d="M512 126 L512 820"/>
+      <path d="M316 604 C384 632 454 642 512 642 C572 642 642 632 706 604"/>
+      <path d="M348 190 L430 250 L434 350 L512 390 L590 350 L594 250 L676 190"/>
+      <path d="M294 326 L434 350"/>
+      <path d="M730 326 L590 350"/>
+      <path d="M238 466 L364 500"/>
+      <path d="M786 466 L660 500"/>
+      <path d="M300 574 L364 640"/>
+      <path d="M724 574 L660 640"/>
+      <path d="M364 640 L366 696"/>
+      <path d="M660 640 L658 696"/>
+      <path d="M366 696 L512 722 L658 696"/>
+      <path d="M400 760 L512 792 L624 760"/>
+      <path d="M448 844 L480 792"/>
+      <path d="M576 844 L544 792"/>
+    </g>
+
+    <!-- 龟甲上的细裂纹与磨痕 -->
+    <g fill="none" stroke="#0C3057" stroke-opacity="0.18" stroke-width="2">
+      <path d="M286 470 C320 488 338 526 344 566"/>
+      <path d="M736 468 C704 488 686 524 680 562"/>
+      <path d="M390 220 C410 244 420 270 424 300"/>
+      <path d="M632 218 C612 244 602 270 598 300"/>
+      <path d="M402 716 C440 730 472 736 508 738"/>
+      <path d="M622 714 C584 730 552 736 516 738"/>
+    </g>
+    <g fill="none" stroke="#8FC5ED" stroke-opacity="0.25" stroke-width="5">
+      <path d="M330 168 C378 130 440 112 512 110"/>
+      <path d="M702 176 C736 208 752 250 756 292"/>
+      <path d="M270 548 C300 584 330 606 364 620"/>
+      <path d="M754 548 C724 584 694 606 660 620"/>
+    </g>
+
+    <!-- 中央中缝的凹槽与高光 -->
+    <path d="M512 126 C510 330 510 560 512 820" fill="none" stroke="#071F38" stroke-opacity="0.45" stroke-width="7"/>
+    <path d="M517 136 C515 330 515 560 517 812" fill="none" stroke="#8FC5ED" stroke-opacity="0.28" stroke-width="3"/>
+  </g>
+
+  <g filter="url(#carve)">
+    <!-- 甲骨文「小」：三粒细沙 -->
+    <g transform="translate(512 310) scale(1.2) translate(-512 -310)" fill="url(#ivory)">
+      <path d="M512 228 C496 270 494 326 502 374 C504 390 521 390 524 374 C532 326 530 270 514 228 Z"/>
+      <path d="M448 262 C431 304 429 346 440 382 C444 397 459 392 460 376 C451 340 455 306 466 270 Z"/>
+      <path d="M576 262 C593 304 595 346 584 382 C580 397 565 392 564 376 C573 340 569 306 558 270 Z"/>
+    </g>
+
+    <!-- 甲骨文「文」：正立人形，胸前菱形纹饰 -->
+    <g transform="translate(0 -40) translate(512 600) scale(0.7) translate(-512 -600)" fill="url(#ivory)">
+      <path d="M512 404 C501 414 499 436 503 454 C506 466 518 466 521 454 C525 436 523 414 512 404 Z"/>
+      <path d="M512 456 C486 478 452 506 416 540 C402 554 396 574 410 580 C421 585 431 573 441 559 C470 524 494 500 512 488 Z"/>
+      <path d="M512 456 C538 478 572 506 608 540 C622 554 628 574 614 580 C603 585 593 573 583 559 C554 524 530 500 512 488 Z"/>
+      <path d="M512 498 L584 560 L512 630 L440 560 Z" fill="none" stroke="url(#ivory)" stroke-width="24" stroke-linejoin="round"/>
+      <path d="M512 530 L548 562 L512 600 L476 562 Z" fill="none" stroke="url(#ivory)" stroke-width="14" stroke-linejoin="round"/>
+      <path d="M512 620 C496 664 478 710 462 752 C451 778 449 802 461 810 C473 818 486 800 492 778 C506 736 518 690 524 652 Z"/>
+      <path d="M512 620 C528 664 546 710 562 752 C573 778 575 802 563 810 C551 818 538 800 532 778 C518 736 506 690 500 652 Z"/>
+    </g>
+  </g>
+</svg>

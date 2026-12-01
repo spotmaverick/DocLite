@@ -1,0 +1,36 @@
+# 依赖
+node_modules/
+app/node_modules/
+
+# 构建产物与安装包
+app/dist/
+app/release/
+release/
+
+# 本地虚拟环境与缓存
+app/.icon-venv/
+app/.icon-render-cache/
+*.log
+
+# 本地验证截图与临时文件
+app/check-*.png
+app/check-*.jpg
+app/check-*.jpeg
+app/check-*.pdf
+app/release-*.png
+app/icon-*.png
+app/draft-*.png
+app/preview-*.png
+app/wen-glyph.png
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# 本地环境变量与密钥
+.env
+.env.*
+!.env.example
