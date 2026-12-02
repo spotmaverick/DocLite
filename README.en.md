@@ -61,7 +61,9 @@ npm run dist
 
 ## Documentation
 
-The [Documentation Center](docs/index.html) detects the system language, lets you switch between Chinese and English manually, and remembers your choice.
+The [Documentation Center](docs/index.html) detects the system language, lets you switch between Chinese and English manually, and remembers your choice. Every document also has a “中文 / English” link at the top.
+
+> GitHub renders Markdown but does not execute HTML; open `docs/index.html` locally for automatic language selection.
 
 - [P3 0.3.8 system language support](docs/en/P3-system-language-0.3.8.md)
 - [P3 0.3.7 experience improvements](docs/en/P3-experience-0.3.7.md)

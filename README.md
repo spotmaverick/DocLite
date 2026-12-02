@@ -62,6 +62,8 @@ npm run dist
 
 [docs/index.html](docs/index.html) 是双语文档中心：按系统语言自动选择中文或英文，也可手动切换并记住选择。每篇文档顶部也有“中文 / English”互链。
 
+> GitHub 网页只渲染 Markdown、不执行 HTML；文档中心的自动语言选择需在本地打开 `docs/index.html`。
+
 - [P3 0.3.8 系统语言适配说明](docs/P3-系统语言适配-0.3.8.md)
 - [P3 0.3.7 体验改造说明](docs/P3-体验改造-0.3.7.md)
 - [P3 绘图、公式、阅读、查找与导出说明](docs/P3-绘图与导出-说明.md)
