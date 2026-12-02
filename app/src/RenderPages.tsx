@@ -1,8 +1,13 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { pageMetrics, type PageSetup } from './pageSetup';
+import {
+  PAGE_GAP,
+  buildPageLayouts,
+  pageContentTop,
+  pageMetrics,
+  type PageSetup
+} from './pageSetup';
 import { pageNumberLabel, translate, type Language } from './i18n';
-
-const PAGE_GAP = 22;
+import { PageMarginMarks } from './PageMarginMarks';
 
 /**
  * 渲染模式的分页外观：页面背景、页间空白和可编辑正文。
@@ -56,11 +61,9 @@ export function RenderPages({
     }
 
     const metrics = pageMetrics(setup);
-    const gap = gapHidden ? 0 : PAGE_GAP;
     const scale = zoom > 0 ? zoom : 1;
     const children = Array.from(prose.children) as HTMLElement[];
     const clearTop = prose.getBoundingClientRect().top;
-    const heightPx = metrics.heightPx;
     const contentHeight = metrics.contentHeightPx;
 
     // The previous page-push rules are still in the stylesheet while we
@@ -93,7 +96,7 @@ export function RenderPages({
 
       if (index > 0 && relativeEnd > contentHeight + 0.5) {
         pageIndex += 1;
-        const desiredTop = pageIndex * (heightPx + gap);
+        const desiredTop = pageContentTop(metrics, pageIndex, gapHidden);
         const extra = desiredTop - top;
         if (extra > 0) {
           const rule = `.render-paged-paper .ProseMirror > :nth-child(${index + 1}) { margin-top: ${item.marginTop + extra}px !important; }`;
@@ -110,7 +113,8 @@ export function RenderPages({
     pushesRef.current = appliedPushes;
     if (styleRef.current) styleRef.current.textContent = rules;
     setPushCss(rules);
-    const totalHeight = pageIndex * heightPx + (pageIndex > 0 ? pageIndex * gap : 0) + heightPx;
+    const layouts = buildPageLayouts(metrics, pageIndex + 1, gapHidden);
+    const totalHeight = layouts.reduce((total, layout) => total + layout.height, 0);
     paper.style.minHeight = `${Math.round(totalHeight)}px`;
     setPageCount(pageIndex + 1);
 
@@ -124,31 +128,48 @@ export function RenderPages({
   if (!enabled) return null;
 
   const metrics = pageMetrics(setup);
-  const gap = gapHidden ? 0 : PAGE_GAP;
+  const layouts = buildPageLayouts(metrics, pageCount, gapHidden);
 
   return (
     <>
       <style ref={styleRef} dangerouslySetInnerHTML={{ __html: pushCss }} />
       <div className={`render-pages ${gapHidden ? 'gap-hidden' : ''}`}>
-        {Array.from({ length: pageCount }, (_, index) => (
+        {layouts.map((layout, index) => (
           <React.Fragment key={index}>
             <div
               className="render-page-bg"
               aria-hidden="true"
               style={{
-                top: dataTop(index, metrics.heightPx, gap),
-                height: metrics.heightPx,
+                top: layout.top,
+                height: layout.height,
                 width: metrics.widthPx
               }}
             />
-            {index < pageCount - 1 ? (
+            <div
+              className="render-page-margin-layer"
+              aria-hidden="true"
+              style={{ top: layout.top, width: metrics.widthPx, height: layout.height }}
+            >
+              <PageMarginMarks
+                width={metrics.widthPx}
+                height={layout.height}
+                top={layout.contentTop}
+                right={metrics.marginRightPx}
+                bottom={layout.height - layout.contentBottom}
+                left={metrics.marginLeftPx}
+              />
+            </div>
+            {index < layouts.length - 1 ? (
               <div
                 className="render-page-gap"
                 role="button"
                 tabIndex={0}
                 aria-label={translate(language, gapHidden ? '双击展开页间空白' : '双击隐藏页间空白')}
                 title={translate(language, gapHidden ? '双击展开页间空白' : '双击隐藏页间空白')}
-                style={{ top: dataTop(index, metrics.heightPx, gap) + metrics.heightPx, height: Math.max(gap, 8) }}
+                style={{
+                  top: layout.top + layout.height - (gapHidden ? 4 : 0),
+                  height: gapHidden ? 8 : PAGE_GAP
+                }}
                 onDoubleClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -165,11 +186,11 @@ export function RenderPages({
         ))}
       </div>
       <div className="render-page-labels" aria-hidden="true">
-        {Array.from({ length: pageCount }, (_, index) => (
+        {layouts.map((layout, index) => (
           <span
             key={index}
             className="render-page-label"
-            style={{ top: dataTop(index, metrics.heightPx, gap) + metrics.heightPx - 30 }}
+            style={{ top: layout.top + layout.height - (gapHidden ? 12 : 30) }}
           >
             {pageNumberLabel(language, index + 1)}
           </span>
@@ -177,8 +198,4 @@ export function RenderPages({
       </div>
     </>
   );
-}
-
-function dataTop(index: number, pageHeight: number, gap: number) {
-  return index * (pageHeight + gap);
 }

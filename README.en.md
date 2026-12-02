@@ -2,7 +2,7 @@
 
 A lightweight, focused, Word-style Markdown desktop editor. Built with Electron + React + TypeScript + ProseMirror for editing, reading, formatting, diagramming and exporting local Markdown files.
 
-Current version: `0.3.8` (2026-12-02)
+Current version: `0.3.9` (2026-12-03)
 
 [中文](README.md) | **English** · [Documentation Center](docs/index.html)
 
@@ -10,7 +10,7 @@ Current version: `0.3.8` (2026-12-02)
 
 - **Four views**: rendered, source, side-by-side and reading; pagination, page setup, zoom and print preview are supported.
 - **Word-style ribbon**: Home / Insert / View / Help tabs. Right-click the ribbon to configure button labels, group labels, centering, auto-hide, pinning, layout mode and group order.
-- **Editable page cards**: rendered view shows A4/A5/Letter page-card backgrounds consistent with reading view; page numbers sit centered in the footer at a larger size; double-click the gap between pages to hide or restore it.
+- **Editable page cards**: rendered view shows A4/A5/Letter page-card backgrounds consistent with reading view; each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side.
 - **Draggable split view**: drag the divider in side-by-side mode, double-click to restore 46%, fine-tune with arrow keys, and the position is remembered.
 - **Eye-care mode**: only the workspace and paper background change; foreground colors for text, tables, code blocks, links and diagrams stay unchanged.
 - **In-place formula and Mermaid editing**: click a formula or diagram in rendered view to open a syntax editor with live preview on the right; syntax errors show a red “Click to fix” marker and recover automatically after correction.
@@ -57,7 +57,9 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` uses electron-builder to produce the Windows installer and portable build under `app/release/`. In an offline or restricted network, prepare an Electron cache first, then package step by step with `electron-builder --dir`, `--win nsis` and `--win portable`.
+`npm run dist` uses electron-builder to produce the Windows installer and portable build under `app/release/`. In an offline or restricted network, prepare an Electron cache first, then package step by step with `electron-builder --dir`, `--win nsis` and `--win portable`. Packaging collects only main-process runtime dependencies; renderer dependencies are bundled into `dist` by Vite and stay in `devDependencies` so they are not duplicated inside `app.asar`.
+
+If electron-builder fails with `Fatal error: Unable to commit changes` while updating exe metadata, the freshly written exe was likely locked briefly by security software. Build `win-unpacked` with `--config.win.signAndEditExecutable=false`, write the version and icon with `rcedit`, then create NSIS and Portable with `--prepackaged release\win-unpacked`.
 
 ## Documentation
 
@@ -65,6 +67,7 @@ The [Documentation Center](docs/index.html) detects the system language, lets yo
 
 > GitHub renders Markdown but does not execute HTML; open `docs/index.html` locally for automatic language selection.
 
+- [P3 0.3.9 margin guides and smaller builds](docs/en/P3-pagination-and-size-0.3.9.md)
 - [P3 0.3.8 system language support](docs/en/P3-system-language-0.3.8.md)
 - [P3 0.3.7 experience improvements](docs/en/P3-experience-0.3.7.md)
 - [P3 drawing, formulas, reading, find and export](docs/en/P3-drawing-export.md)

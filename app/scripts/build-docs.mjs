@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p3-039',
+    group: 'current',
+    zh: 'P3-分页边距与瘦身-0.3.9.md',
+    en: 'en/P3-pagination-and-size-0.3.9.md',
+    zhTitle: 'P3 分页边距与安装包瘦身 · 0.3.9',
+    enTitle: 'P3 Margin Guides & Smaller Builds · 0.3.9',
+    zhDesc: '页面四角边距角标、按 3mm 规则隐藏页间空白、安装包与绿色版瘦身。',
+    enDesc: 'Corner margin guides, precise 3 mm page-gap hiding and smaller installers.',
+  },
+  {
     id: 'p3-038',
     group: 'current',
     zh: 'P3-系统语言适配-0.3.8.md',
@@ -145,8 +155,8 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.3.8',
-  updated: '2026-12-02',
+  version: '0.3.9',
+  updated: '2026-12-03',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
     { id: 'guides', zh: '使用与实现', en: 'Guides & implementation' },
@@ -364,7 +374,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.3.8</span>
+      <span id="foot-version">DocLite 0.3.9</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -373,7 +383,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.3.8" target="_blank" rel="noopener">v0.3.8</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.3.9" target="_blank" rel="noopener">v0.3.9</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>

@@ -4,13 +4,13 @@
 
 轻量、专注、Word 风格的 Markdown 桌面编辑器。基于 Electron + React + TypeScript + ProseMirror，面向本地 Markdown 文件的编辑、阅读、排版、绘图与导出。
 
-当前版本：`0.3.8`（2026-12-02）
+当前版本：`0.3.9`（2026-12-03）
 
 ## 主要功能
 
 - **四种视图**：渲染、源码、对照、阅读；支持分页、页面设置、缩放与打印预览。
 - **Word 风格功能区**：开始 / 插入 / 视图 / 帮助四个选项卡；右键功能区可设置按钮名、功能分组名、居中、自动折叠、锁定显示、布局方案与分组顺序。
-- **可编辑页卡**：渲染模式显示与阅读一致的 A4/A5/Letter 页卡背景；页码默认位于页脚居中，字号加大；双击页间空白可隐藏或展开。
+- **可编辑页卡**：渲染模式显示与阅读一致的 A4/A5/Letter 页卡背景；每页内容区四角显示页边距角标；页码默认位于页脚居中；双击页间空白可隐藏，隐藏时精确保留上下各 3mm 呼吸区。
 - **可拖动分屏**：对照模式的分割线支持左右拖动、双击恢复 46%、方向键微调，并记住上次位置。
 - **护眼模式**：只改变工作区与纸张背景；正文、表格、代码块、链接与图表的前台配色不变。
 - **公式与 Mermaid 就地编辑**：渲染模式点击公式或图形，右侧浮出语法编辑框并实时预览；语法错误时节点处显示红框红字“点击修正”，修正后自动恢复。
@@ -56,7 +56,9 @@ npm run build
 npm run dist
 ```
 
-`npm run dist` 使用 electron-builder 生成 Windows 安装包和绿色版，产物输出到 `app/release/`。在离线或受限网络环境可先准备 Electron 本地目录，再使用 `electron-builder --dir`、`--win nsis`、`--win portable` 分步打包。
+`npm run dist` 使用 electron-builder 生成 Windows 安装包和绿色版，产物输出到 `app/release/`。在离线或受限网络环境可先准备 Electron 本地目录，再使用 `electron-builder --dir`、`--win nsis`、`--win portable` 分步打包。打包只收集主进程运行时依赖；渲染层依赖由 Vite 打进 `dist`，继续留在 `devDependencies` 可避免重复进入 `app.asar`。
+
+若 electron-builder 在写入 exe 元数据时报 `Fatal error: Unable to commit changes`，通常是新生成的 exe 被安全软件短暂占用。可先用 `--config.win.signAndEditExecutable=false` 生成 `win-unpacked`，再用 `rcedit` 写入版本号和图标，最后以 `--prepackaged release\win-unpacked` 生成 NSIS 与 Portable。
 
 ## 说明文档
 
@@ -64,6 +66,7 @@ npm run dist
 
 > GitHub 网页只渲染 Markdown、不执行 HTML；文档中心的自动语言选择需在本地打开 `docs/index.html`。
 
+- [P3 0.3.9 分页边距与安装包瘦身](docs/P3-分页边距与瘦身-0.3.9.md)
 - [P3 0.3.8 系统语言适配说明](docs/P3-系统语言适配-0.3.8.md)
 - [P3 0.3.7 体验改造说明](docs/P3-体验改造-0.3.7.md)
 - [P3 绘图、公式、阅读、查找与导出说明](docs/P3-绘图与导出-说明.md)

@@ -90,7 +90,7 @@ import { FindBar } from './FindBar';
 import { SourceEditor, SourceFontPicker } from './SourceEditor';
 import { readSourceFont, SOURCE_FONT_KEY, type SourceFontKey } from './sourceHighlight';
 import type { FileInfo } from './types';
-import appIcon from '../build/icons/icon.png';
+import appIcon from './assets/icon-ui.png';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import './styles.css';
