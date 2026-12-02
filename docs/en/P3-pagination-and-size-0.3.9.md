@@ -39,11 +39,13 @@ Let `H` be page height, `CH` the content height, `MT / MB` the top/bottom margin
 
 | Item | 0.3.8 | 0.3.9 | Change |
 | --- | --- | --- | --- |
-| NSIS installer | 117.96 MB | 75.98 MB | about -35.6% |
-| Portable build | 117.53 MB | 75.58 MB | about -35.7% |
+| NSIS installer | 117.96 MB | 79.67 MB | about -32.5% |
+| Portable build | 117.53 MB | 79.25 MB | about -32.6% |
 | `app.asar` | 169.9 MB | 16.4 MB | about -90.3% |
 | `locales` | 55 files / 40.3 MB | 4 files / 1.87 MB | about -95.4% |
 | `app.asar` entries | 13,545 | 2,415 | about -82.2% |
+
+> Sizes use 1 MB = 1,000,000 bytes; Windows Explorer calculates MiB but labels it MB, showing about 75.98 and 75.58.
 
 Main measures:
 
