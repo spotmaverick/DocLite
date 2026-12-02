@@ -63,7 +63,15 @@ import * as cmd from './editor/commands';
 import { hydrateMermaid, resetMermaidCache } from './editor/mermaid';
 import { cleanExportHtml, plainTextFromHtml } from './editor/exporters';
 import type { SyntaxEditRequest } from './editor/syntaxTypes';
-import { LANGUAGE_KEY, readLanguage, translate, type Language } from './i18n';
+import {
+  LANGUAGE_KEY,
+  browserLocale,
+  readLanguagePreference,
+  resolveLanguage,
+  translate,
+  type Language,
+  type LanguagePreference
+} from './i18n';
 import {
   DEFAULT_PAGE_SETUP,
   PAGINATION_KEY,
@@ -435,7 +443,8 @@ export default function App() {
   const [dirty, setDirty] = useState(false);
   const [untitled, setUntitled] = useState(false);
   const [appVersion, setAppVersion] = useState('0.3.7');
-  const [language, setLanguage] = useState<Language>(readLanguage);
+  const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
+  const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
   const [syntaxEditor, setSyntaxEditor] = useState<SyntaxEditRequest | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -536,9 +545,38 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (languagePreference !== 'system') {
+      setLanguage(languagePreference);
+      return;
+    }
+    let cancelled = false;
+    const applyLocale = (locale?: string | null) => {
+      if (cancelled) return;
+      setLanguage(resolveLanguage('system', locale || browserLocale()));
+    };
+    // navigator.language is available immediately; Electron's OS locale is
+    // authoritative (it also works when Chromium is started with a forced
+    // --lang), so prefer the async value once it arrives.
+    applyLocale(browserLocale());
+    const pending = api?.getLocale?.();
+    if (pending && typeof pending.then === 'function') {
+      pending.then(applyLocale).catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [languagePreference, api]);
+
+  useEffect(() => {
     document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
-    localStorage.setItem(LANGUAGE_KEY, language);
-  }, [language]);
+    api?.setLanguage?.(language);
+    try {
+      if (languagePreference === 'system') localStorage.removeItem(LANGUAGE_KEY);
+      else localStorage.setItem(LANGUAGE_KEY, languagePreference);
+    } catch {
+      // Ignore unavailable local storage.
+    }
+  }, [language, languagePreference, api]);
 
   useEffect(() => {
     if (!languageMenu) return;
@@ -1535,23 +1573,34 @@ export default function App() {
               <div className="language-menu" role="menu" aria-label={t('语言')}>
                 <button
                   type="button"
-                  className={language === 'zh' ? 'active' : ''}
+                  className={languagePreference === 'zh' ? 'active' : ''}
                   onClick={() => {
-                    setLanguage('zh');
+                    setLanguagePreference('zh');
                     setLanguageMenu(false);
                   }}
                 >
-                  中文 <span>{language === 'zh' ? '✓' : ''}</span>
+                  {t('简体中文')} <span>{languagePreference === 'zh' ? '✓' : ''}</span>
                 </button>
                 <button
                   type="button"
-                  className={language === 'en' ? 'active' : ''}
+                  className={languagePreference === 'en' ? 'active' : ''}
                   onClick={() => {
-                    setLanguage('en');
+                    setLanguagePreference('en');
                     setLanguageMenu(false);
                   }}
                 >
-                  English <span>{language === 'en' ? '✓' : ''}</span>
+                  English <span>{languagePreference === 'en' ? '✓' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className={languagePreference === 'system' ? 'active' : ''}
+                  onClick={() => {
+                    setLanguagePreference('system');
+                    setLanguageMenu(false);
+                  }}
+                >
+                  {t('跟随系统语言')}
+                  <span>{languagePreference === 'system' ? `✓ ${language === 'zh' ? '中文' : 'English'}` : ''}</span>
                 </button>
               </div>
             ) : null}

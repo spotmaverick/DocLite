@@ -320,7 +320,7 @@ textarea:focus-visible {
   position: absolute;
   top: calc(100% + 5px);
   right: 0;
-  min-width: 116px;
+  min-width: 178px;
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -343,6 +343,7 @@ textarea:focus-visible {
   color: var(--text);
   font-size: 12px;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -353,7 +354,9 @@ textarea:focus-visible {
 }
 
 .language-menu button span {
+  margin-left: auto;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .ribbon-collapse {

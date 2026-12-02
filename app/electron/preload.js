@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('doclite', {
   saveFile: (payload) => ipcRenderer.invoke('file:save', payload),
   saveFileAs: (payload) => ipcRenderer.invoke('dialog:save-as', payload),
   getVersion: () => ipcRenderer.invoke('app:version'),
+  getLocale: () => ipcRenderer.invoke('app:locale'),
+  setLanguage: (value) => ipcRenderer.send('app:set-language', value),
   setDirty: (value) => ipcRenderer.send('window:dirty', Boolean(value)),
   confirmClose: () => ipcRenderer.send('window:close-confirmed'),
   onSaveBeforeClose: (callback) => {

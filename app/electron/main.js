@@ -61,10 +61,32 @@ function detectEol(text) {
   return 'LF';
 }
 
+function detectUiLanguage(locale) {
+  const value = String(locale || '').replace(/_/g, '-').trim().toLowerCase();
+  if (!value) return 'en';
+  const [language, region] = value.split('-');
+  if (language === 'zh') return 'zh';
+  return ['cn', 'hk', 'mo', 'tw'].includes(region || '') ? 'zh' : 'en';
+}
+
+let uiLanguage = 'zh';
+
+function tr(zh, en) {
+  return uiLanguage === 'en' ? en : zh;
+}
+
 function readFileInfo(filePath) {
   const stat = fs.statSync(filePath);
-  if (!stat.isFile()) throw new Error('只能打开文件，不能打开文件夹。');
-  if (stat.size > MAX_READ_BYTES) throw new Error(`文件过大（${(stat.size / 1024 / 1024).toFixed(1)} MB），当前上限为 20 MB。`);
+  if (!stat.isFile()) throw new Error(tr('只能打开文件，不能打开文件夹。', 'Only files can be opened, not folders.'));
+  if (stat.size > MAX_READ_BYTES) {
+    const sizeMb = (stat.size / 1024 / 1024).toFixed(1);
+    throw new Error(
+      tr(
+        `文件过大（${sizeMb} MB），当前上限为 20 MB。`,
+        `The file is too large (${sizeMb} MB). The current limit is 20 MB.`
+      )
+    );
+  }
   const buffer = fs.readFileSync(filePath);
   const decoded = decodeBuffer(buffer);
   return {
@@ -109,7 +131,7 @@ async function writeDocument(payload) {
 }
 
 function exportFileName(suggestedName, extension) {
-  const fallback = `未命名.${extension}`;
+  const fallback = `${tr('未命名', 'Untitled')}.${extension}`;
   const name = String(suggestedName || '').trim() || fallback;
   return name.toLowerCase().endsWith(`.${extension}`) ? name : `${name}.${extension}`;
 }
@@ -120,7 +142,7 @@ async function chooseExportPath(suggestedName, extension, filterName) {
     defaultPath: exportFileName(suggestedName, extension),
     filters: [
       { name: filterName, extensions: [extension] },
-      { name: '全部文件', extensions: ['*'] }
+      { name: tr('全部文件', 'All files'), extensions: ['*'] }
     ]
   });
   if (result.canceled || !result.filePath) return null;
@@ -166,7 +188,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#ffffff',
-    title: '小文 Doc Lite',
+    title: uiLanguage === 'en' ? 'Doc Lite' : '小文 Doc Lite',
     icon: process.platform === 'win32' ? iconIco : iconPng,
     frame: false,
     show: false,
@@ -192,12 +214,16 @@ function createWindow() {
     void dialog
       .showMessageBox(target, {
         type: 'warning',
-        buttons: ['保存并关闭', '不保存', '取消'],
+        buttons: [
+          tr('保存并关闭', 'Save and close'),
+          tr('不保存', "Don't save"),
+          tr('取消', 'Cancel')
+        ],
         defaultId: 0,
         cancelId: 2,
-        title: '未保存的更改',
-        message: '当前文档有未保存的更改。',
-        detail: '关闭前要保存这份文档吗？'
+        title: tr('未保存的更改', 'Unsaved changes'),
+        message: tr('当前文档有未保存的更改。', 'The current document has unsaved changes.'),
+        detail: tr('关闭前要保存这份文档吗？', 'Do you want to save this document before closing?')
       })
       .then(({ response }) => {
         closePromptOpen = false;
@@ -264,22 +290,25 @@ function buildMenu() {
   const template = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
-      label: '文件',
+      label: tr('文件', 'File'),
       submenu: [
         {
-          label: '打开…',
+          label: tr('打开…', 'Open…'),
           accelerator: 'CmdOrCtrl+O',
           click: () => {
             mainWindow?.webContents.send('app:request-open');
           }
         },
         { type: 'separator' },
-        { role: process.platform === 'darwin' ? 'close' : 'quit', label: process.platform === 'darwin' ? '关闭窗口' : '退出' }
+        {
+          role: process.platform === 'darwin' ? 'close' : 'quit',
+          label: process.platform === 'darwin' ? tr('关闭窗口', 'Close window') : tr('退出', 'Quit')
+        }
       ]
     },
-    { role: 'editMenu', label: '编辑' },
-    { role: 'viewMenu', label: '视图' },
-    { role: 'windowMenu', label: '窗口' }
+    { role: 'editMenu', label: tr('编辑', 'Edit') },
+    { role: 'viewMenu', label: tr('视图', 'View') },
+    { role: 'windowMenu', label: tr('窗口', 'Window') }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -298,6 +327,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    uiLanguage = detectUiLanguage(app.getLocale() || process.env.LANG);
     buildMenu();
     createWindow();
     const filePath = extractFileArg(process.argv.slice(1));
@@ -322,7 +352,7 @@ ipcMain.handle('dialog:open', async () => {
       properties: ['openFile'],
       filters: [
         { name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'txt'] },
-        { name: '全部文件', extensions: ['*'] }
+        { name: tr('全部文件', 'All files'), extensions: ['*'] }
       ]
     });
     if (result.canceled || !result.filePaths[0]) return null;
@@ -351,12 +381,12 @@ ipcMain.handle('file:save', async (_event, payload) => {
 ipcMain.handle('dialog:save-as', async (_event, payload) => {
   if (!mainWindow) return null;
   try {
-    const defaultPath = payload && payload.suggestedName ? payload.suggestedName : '未命名.md';
+    const defaultPath = payload && payload.suggestedName ? payload.suggestedName : `${tr('未命名', 'Untitled')}.md`;
     const result = await dialog.showSaveDialog(mainWindow, {
       defaultPath,
       filters: [
         { name: 'Markdown', extensions: ['md'] },
-        { name: '全部文件', extensions: ['*'] }
+        { name: tr('全部文件', 'All files'), extensions: ['*'] }
       ]
     });
     if (result.canceled || !result.filePath) return null;
@@ -369,9 +399,29 @@ ipcMain.handle('dialog:save-as', async (_event, payload) => {
 
 ipcMain.handle('app:version', () => app.getVersion());
 
+ipcMain.handle('app:locale', () => {
+  try {
+    // app.getLocale() follows the OS language by default and also honours an
+    // explicit --lang switch, which keeps locale testing straightforward.
+    return app.getLocale() || app.getSystemLocale?.() || process.env.LANG || '';
+  } catch {
+    return '';
+  }
+});
+
+ipcMain.on('app:set-language', (_event, value) => {
+  const next = value === 'en' ? 'en' : 'zh';
+  if (next === uiLanguage) return;
+  uiLanguage = next;
+  buildMenu();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setTitle(next === 'en' ? 'Doc Lite' : '小文 Doc Lite');
+  }
+});
+
 ipcMain.handle('export:docx', async (_event, payload) => {
   try {
-    const filePath = await chooseExportPath(payload?.suggestedName, 'docx', 'Word 文档');
+    const filePath = await chooseExportPath(payload?.suggestedName, 'docx', tr('Word 文档', 'Word document'));
     if (!filePath) return { ok: false, canceled: true };
     const buffer = await htmlToDocx(String(payload?.html || ''), null, {
       orientation: 'portrait',
@@ -390,7 +440,11 @@ ipcMain.handle('export:docx', async (_event, payload) => {
 ipcMain.handle('export:rtf', async (_event, payload) => {
   try {
     const format = payload?.format === 'wps' ? 'wps' : 'doc';
-    const filePath = await chooseExportPath(payload?.suggestedName, format, format === 'wps' ? 'WPS 文档' : 'Word 97-2003 文档');
+    const filePath = await chooseExportPath(
+      payload?.suggestedName,
+      format,
+      format === 'wps' ? tr('WPS 文档', 'WPS document') : tr('Word 97-2003 文档', 'Word 97-2003 document')
+    );
     if (!filePath) return { ok: false, canceled: true };
     const rtf = rtfUnicodeEscape(htmlToRtf.convertHtmlToRtf(String(payload?.html || '')));
     await writeFileAtomic(filePath, Buffer.from(rtf, 'utf8'));
@@ -402,7 +456,7 @@ ipcMain.handle('export:rtf', async (_event, payload) => {
 
 ipcMain.handle('export:text', async (_event, payload) => {
   try {
-    const filePath = await chooseExportPath(payload?.suggestedName, 'txt', '纯文本');
+    const filePath = await chooseExportPath(payload?.suggestedName, 'txt', tr('纯文本', 'Plain text'));
     if (!filePath) return { ok: false, canceled: true };
     await writeFileAtomic(filePath, Buffer.from(String(payload?.text || ''), 'utf8'));
     return { ok: true, path: filePath };
@@ -413,10 +467,10 @@ ipcMain.handle('export:text', async (_event, payload) => {
 
 ipcMain.handle('export:pdf', async (event, payload) => {
   try {
-    const filePath = await chooseExportPath(payload?.suggestedName, 'pdf', 'PDF 文档');
+    const filePath = await chooseExportPath(payload?.suggestedName, 'pdf', tr('PDF 文档', 'PDF document'));
     if (!filePath) return { ok: false, canceled: true };
     const window = BrowserWindow.fromWebContents(event.sender);
-    if (!window) return { ok: false, error: '窗口不可用' };
+    if (!window) return { ok: false, error: tr('窗口不可用', 'Window is unavailable') };
     const pageSize = normalizePrintPageSize(payload?.pageSize);
     const buffer = await window.webContents.printToPDF({
       printBackground: true,
@@ -434,7 +488,7 @@ ipcMain.handle('export:pdf', async (event, payload) => {
 
 ipcMain.handle('window:print', async (event, payload) => {
   const window = BrowserWindow.fromWebContents(event.sender);
-  if (!window) return { ok: false, error: '窗口不可用' };
+  if (!window) return { ok: false, error: tr('窗口不可用', 'Window is unavailable') };
   const pageSize = normalizePrintPageSize(payload?.pageSize);
   return new Promise((resolve) => {
     window.webContents.print(

@@ -1,6 +1,46 @@
 export type Language = 'zh' | 'en';
+export type LanguagePreference = 'system' | Language;
 
 export const LANGUAGE_KEY = 'doclite.language';
+
+/** Locales that should start in Simplified Chinese. */
+const GREATER_CHINA_REGIONS = new Set(['cn', 'hk', 'mo', 'tw']);
+
+export function isGreaterChinaLocale(locale?: string | null): boolean {
+  const value = (locale || '').replace(/_/g, '-').trim().toLowerCase();
+  if (!value) return false;
+  const [language, region] = value.split('-');
+  if (language === 'zh') return true;
+  return Boolean(region && GREATER_CHINA_REGIONS.has(region));
+}
+
+export function detectLanguage(locale?: string | null): Language {
+  return isGreaterChinaLocale(locale) ? 'zh' : 'en';
+}
+
+/** First system locale available in a plain browser / renderer context. */
+export function browserLocale(): string {
+  try {
+    return navigator.languages?.[0] || navigator.language || '';
+  } catch {
+    return '';
+  }
+}
+
+export function readLanguagePreference(): LanguagePreference {
+  try {
+    const stored = localStorage.getItem(LANGUAGE_KEY);
+    if (stored === 'zh' || stored === 'en') return stored;
+  } catch {
+    // Ignore unavailable local storage.
+  }
+  return 'system';
+}
+
+export function resolveLanguage(preference: LanguagePreference, locale?: string | null): Language {
+  if (preference === 'zh' || preference === 'en') return preference;
+  return detectLanguage(locale || browserLocale());
+}
 
 /**
  * UI strings are kept in Chinese at the call site so the two languages stay
@@ -281,17 +321,14 @@ const EN: Record<string, string> = {
     'The current document has unsaved changes. Continuing will discard them. Continue?',
   快捷键说明:
     'Shortcuts: Ctrl/Cmd+S save, Ctrl/Cmd+O open, Ctrl/Cmd+F find, Ctrl/Cmd+H replace, Ctrl+B bold, Ctrl+I italic, Ctrl+Z undo, Ctrl+Y redo; Ctrl + wheel zooms inside a view.',
-  页卡与查找版: 'P3 page cards & find'
+  页卡与查找版: 'P3 page cards & find',
+  体验改造版: 'Experience update',
+  跟随系统语言: 'Follow system',
+  简体中文: '简体中文'
 };
 
 export function readLanguage(): Language {
-  try {
-    const stored = localStorage.getItem(LANGUAGE_KEY);
-    if (stored === 'zh' || stored === 'en') return stored;
-  } catch {
-    // Ignore unavailable local storage.
-  }
-  return 'zh';
+  return resolveLanguage(readLanguagePreference());
 }
 
 export function translate(language: Language, zh: string, en?: string): string {

@@ -55,6 +55,8 @@ interface DocLiteAPI {
   saveFile(payload: SavePayload): Promise<SaveResult>;
   saveFileAs(payload: SavePayload): Promise<SaveResult | null>;
   getVersion(): Promise<string>;
+  getLocale(): Promise<string>;
+  setLanguage(value: 'zh' | 'en'): void;
   setDirty(value: boolean): void;
   confirmClose(): void;
   onSaveBeforeClose(callback: () => void): () => void;
