@@ -66,6 +66,7 @@ interface DocLiteAPI {
   exportRtf(payload: { format: 'doc' | 'wps'; html: string; suggestedName: string }): Promise<ExportResult | null>;
   exportPdf(payload: { suggestedName: string } & PagePrintPayload): Promise<ExportResult | null>;
   exportText(payload: { text: string; suggestedName: string }): Promise<ExportResult | null>;
+  exportHtml(payload: { html: string; suggestedName: string }): Promise<ExportResult | null>;
   onOpenPath(callback: (path: string) => void): () => void;
   minimize(): void;
   maximize(): void;

@@ -28,6 +28,7 @@ import {
   Link2,
   List,
   ListOrdered,
+  Menu as MenuIcon,
   Minus,
   Monitor,
   Moon,
@@ -46,7 +47,6 @@ import {
   Subscript,
   Sun,
   Superscript,
-  Table2,
   Undo2,
   Workflow,
   Download,
@@ -62,7 +62,7 @@ import { parseMarkdown, serializeDoc } from './editor/markdown';
 import { mountEditor, createEditorState, resetEditor, type PasteMode } from './editor/editor';
 import * as cmd from './editor/commands';
 import { hydrateMermaid, resetMermaidCache } from './editor/mermaid';
-import { cleanExportHtml, plainTextFromHtml } from './editor/exporters';
+import { buildHtmlExport, cleanExportHtml, plainTextFromHtml } from './editor/exporters';
 import type { SyntaxEditRequest } from './editor/syntaxTypes';
 import {
   LANGUAGE_KEY,
@@ -239,6 +239,13 @@ function zoomKeyFor(mode: ViewMode, compareSide: 'source' | 'render' = 'render')
   if (mode === 'compare') return compareSide === 'source' ? 'compareSource' : 'compareRender';
   if (mode === 'reading') return 'reading';
   return 'render';
+}
+
+function fileBaseHref(filePath: string): string {
+  const normalized = filePath.replace(/\\/g, '/').replace(/[^/]*$/, '');
+  if (!normalized) return '';
+  const absolute = normalized.startsWith('/') ? normalized : `/${normalized}`;
+  return `file://${encodeURI(absolute).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
 }
 
 const DEFAULT_MERMAID = `graph TD
@@ -476,7 +483,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState('active');
-  const [appVersion, setAppVersion] = useState('0.4.2');
+  const [appVersion, setAppVersion] = useState('0.4.3');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -1681,7 +1688,7 @@ export default function App() {
     window.print();
   };
 
-  const exportDocument = async (format: 'doc' | 'docx' | 'wps' | 'pdf' | 'txt') => {
+  const exportDocument = async (format: 'doc' | 'docx' | 'wps' | 'pdf' | 'txt' | 'html') => {
     const view = viewRef.current;
     if (!view) return;
     if (!api) {
@@ -1696,6 +1703,14 @@ export default function App() {
     if (format === 'txt') {
       const result = await api.exportText({ text: plainTextFromHtml(cleanExportHtml(html)), suggestedName: `${baseName}.txt` });
       if (result && !result.ok) window.alert(`${t('导出失败', 'Export failed')}: ${result.error || t('未知错误', 'Unknown error')}`);
+      return;
+    }
+
+    if (format === 'html') {
+      const baseHref = file?.path ? fileBaseHref(file.path) : '';
+      const standalone = buildHtmlExport(html, { title: baseName, baseHref, language });
+      const result = await api.exportHtml({ html: standalone, suggestedName: `${baseName}.html` });
+      if (result && !result.ok && !result.canceled) window.alert(`${t('导出失败', 'Export failed')}: ${result.error || t('未知错误', 'Unknown error')}`);
       return;
     }
 
@@ -1908,7 +1923,8 @@ export default function App() {
         onMouseLeave={scheduleAutoHide}
       >
         <div className="ribbon-tabs">
-          <button className={`ftab ${fileMenu ? 'active' : ''}`} onClick={() => setFileMenu((value) => !value)}>
+          <button className={`ftab ${fileMenu ? 'active' : ''}`} onClick={() => { setLanguageMenu(false); setFileMenu((value) => !value); }}>
+            <MenuIcon size={15} strokeWidth={2.4} />
             {t('文件')}
           </button>
           <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => selectTab('home')} onDoubleClick={() => setRibbonCollapsed(true)}>
@@ -1927,7 +1943,6 @@ export default function App() {
               onDoubleClick={() => setRibbonCollapsed(true)}
               title={t('光标位于表格中时显示表格工具', 'Table tools appear when the cursor is inside a table')}
             >
-              <Table2 size={13} strokeWidth={1.8} />
               {t('表格工具')}
             </button>
           ) : null}
@@ -1940,10 +1955,10 @@ export default function App() {
               className={`language-tab ${languageMenu ? 'active' : ''}`}
               aria-haspopup="menu"
               aria-expanded={languageMenu}
-              title={language === 'zh' ? t('切换到英文界面') : t('切换到中文界面')}
-              onClick={() => setLanguageMenu((value) => !value)}
+              title={t('界面语言', 'Language')}
+              onClick={() => { setFileMenu(false); setLanguageMenu((value) => !value); }}
             >
-              {language === 'zh' ? 'English' : '中文'}
+              Language/语言
               <ChevronDown size={12} />
             </button>
             {languageMenu ? (
@@ -1956,7 +1971,7 @@ export default function App() {
                     setLanguageMenu(false);
                   }}
                 >
-                  {t('简体中文')} <span>{languagePreference === 'zh' ? '✓' : ''}</span>
+                  {t('中文')} <span>{languagePreference === 'zh' ? '✓' : ''}</span>
                 </button>
                 <button
                   type="button"
@@ -1976,7 +1991,7 @@ export default function App() {
                     setLanguageMenu(false);
                   }}
                 >
-                  {t('跟随系统语言')}
+                  {t('跟随系统', 'Follow system')}
                   <span>{languagePreference === 'system' ? `✓ ${language === 'zh' ? '中文' : 'English'}` : ''}</span>
                 </button>
               </div>
@@ -1999,7 +2014,7 @@ export default function App() {
             <button onClick={save}><Save size={16} />{t('保存')}</button>
             <button onClick={saveAs}><Save size={16} />{t('另存为')}…</button>
             <div className="file-menu-sep" />
-            <button onClick={() => setDialog({ type: 'export' })}><Download size={16} />{t('导出')}…</button>
+            <button onClick={() => { setFileMenu(false); setDialog({ type: 'export' }); }}><Download size={16} />{t('导出')}…</button>
             <button onClick={openPrintPreview}><Printer size={16} />{t('打印预览')}</button>
             <button onClick={printNow}><Printer size={16} />{t('打印')}</button>
             <button onClick={openPageSetup}><Settings2 size={16} />{t('页面设置')}…</button>
@@ -2793,6 +2808,10 @@ export default function App() {
                 <button onClick={() => void exportDocument('pdf')}>
                   <strong>{language === 'en' ? 'PDF (.pdf)' : 'PDF（.pdf）'}</strong>
                   <span>{language === 'en' ? 'A4 layout; keeps the current layout and graphics' : 'A4 版式，保留当前排版与图形'}</span>
+                </button>
+                <button onClick={() => void exportDocument('html')}>
+                  <strong>{language === 'en' ? 'HTML page (.html)' : 'HTML 网页（.html）'}</strong>
+                  <span>{language === 'en' ? 'Standalone page; keeps headings, tables, links and styling' : '独立网页，保留标题、表格、链接与样式'}</span>
                 </button>
                 <button onClick={() => void exportDocument('txt')}>
                   <strong>{language === 'en' ? 'Plain text (.txt)' : '纯文本（.txt）'}</strong>

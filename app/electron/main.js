@@ -465,6 +465,17 @@ ipcMain.handle('export:text', async (_event, payload) => {
   }
 });
 
+ipcMain.handle('export:html', async (_event, payload) => {
+  try {
+    const filePath = await chooseExportPath(payload?.suggestedName, 'html', tr('HTML 网页', 'HTML page'));
+    if (!filePath) return { ok: false, canceled: true };
+    await writeFileAtomic(filePath, Buffer.from(String(payload?.html || ''), 'utf8'));
+    return { ok: true, path: filePath };
+  } catch (error) {
+    return { ok: false, error: String(error && error.message ? error.message : error) };
+  }
+});
+
 ipcMain.handle('export:pdf', async (event, payload) => {
   try {
     const filePath = await chooseExportPath(payload?.suggestedName, 'pdf', tr('PDF 文档', 'PDF document'));

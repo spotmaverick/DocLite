@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('doclite', {
   exportRtf: (payload) => ipcRenderer.invoke('export:rtf', payload),
   exportPdf: (payload) => ipcRenderer.invoke('export:pdf', payload),
   exportText: (payload) => ipcRenderer.invoke('export:text', payload),
+  exportHtml: (payload) => ipcRenderer.invoke('export:html', payload),
   minimize: () => ipcRenderer.send('window:minimize'),
   maximize: () => ipcRenderer.send('window:maximize'),
   close: () => ipcRenderer.send('window:close'),
