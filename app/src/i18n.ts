@@ -323,8 +323,45 @@ const EN: Record<string, string> = {
     'Shortcuts: Ctrl/Cmd+S save, Ctrl/Cmd+O open, Ctrl/Cmd+F find, Ctrl/Cmd+H replace, Ctrl+B bold, Ctrl+I italic, Ctrl+Z undo, Ctrl+Y redo; Ctrl + wheel zooms inside a view.',
   页卡与查找版: 'P3 page cards & find',
   体验改造版: 'Experience update',
+  多文件版: 'Multi-file edition',
   跟随系统语言: 'Follow system',
-  简体中文: '简体中文'
+  简体中文: '简体中文',
+
+  // Tabs and split panes
+  打开的文档: 'Open documents',
+  '新建 Markdown 文件': 'New Markdown file',
+  新建文件: 'New file',
+  更多新建选项: 'More new-file options',
+  文档操作: 'Document actions',
+  '新建 Markdown': 'New Markdown',
+  打开文件: 'Open file',
+  关闭当前页签: 'Close current tab',
+  个文档: 'documents',
+  '分屏 · 独立滚动': 'Split · independent scrolling',
+  '左侧 · 当前文档': 'Left · current document',
+  '右侧只读镜像 · 独立滚动': 'Read-only mirror on the right · independent scrolling',
+  '右侧只读镜像': 'Read-only mirror on the right',
+  直接编辑将同步渲染: 'Edits sync to the rendered document',
+  对照文档: 'Compare document',
+  选择对照文档: 'Choose compare document',
+  选择要固定到右侧的文档: 'Choose a document to pin on the right',
+  跟随当前文档: 'Follow current document',
+  滚动同步: 'Scroll sync',
+  滚动同步已关闭: 'Scroll sync off',
+  只读镜像: 'Read-only mirror',
+  '同一文件 · 独立滚动': 'Same file · independent scrolling',
+  '同一文件 · 独立滚动，不跟随左侧': 'Same file · independent scrolling, not linked to the left',
+  对照模式始终分屏: 'Compare mode is always split',
+  关闭分屏: 'Close split',
+  '同一文件分成两个窗格，独立滚动': 'Split the same file into two panes with independent scrolling',
+  '左右排列，源码与渲染同步滚动': 'Side by side; source and render scroll together',
+  '左右分屏，两个窗格独立滚动': 'Side-by-side split; panes scroll independently',
+  '上下排列，源码与渲染同步滚动': 'Stacked; source and render scroll together',
+  '上下分屏，两个窗格独立滚动': 'Stacked split; panes scroll independently',
+  '开启 / 关闭源码与对照文档的滚动同步': 'Turn scroll sync between source and compare document on / off',
+  '仅对照模式支持同步滚动；非对照分屏始终独立滚动':
+    'Only compare mode supports scroll sync; other splits always scroll independently',
+  拖动调整两栏大小: 'Drag to resize the panes'
 };
 
 export function readLanguage(): Language {

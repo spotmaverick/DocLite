@@ -215,15 +215,15 @@ function createWindow() {
       .showMessageBox(target, {
         type: 'warning',
         buttons: [
-          tr('保存并关闭', 'Save and close'),
+          tr('全部保存并关闭', 'Save all and close'),
           tr('不保存', "Don't save"),
           tr('取消', 'Cancel')
         ],
         defaultId: 0,
         cancelId: 2,
-        title: tr('未保存的更改', 'Unsaved changes'),
-        message: tr('当前文档有未保存的更改。', 'The current document has unsaved changes.'),
-        detail: tr('关闭前要保存这份文档吗？', 'Do you want to save this document before closing?')
+        title: tr('未保存的文档', 'Unsaved documents'),
+        message: tr('有文档尚未保存。', 'Some documents have unsaved changes.'),
+        detail: tr('关闭前要保存所有未保存的文档吗？', 'Do you want to save all unsaved documents before closing?')
       })
       .then(({ response }) => {
         closePromptOpen = false;

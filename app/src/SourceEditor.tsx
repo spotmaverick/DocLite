@@ -45,6 +45,7 @@ export function SourceEditor({
   fontSize,
   paged,
   pageHeight,
+  readOnly = false,
   ariaLabel = 'Markdown 源码',
   language = 'zh'
 }: {
@@ -56,6 +57,7 @@ export function SourceEditor({
   fontSize: number;
   paged: boolean;
   pageHeight: number;
+  readOnly?: boolean;
   ariaLabel?: string;
   language?: Language;
 }) {
@@ -91,10 +93,11 @@ export function SourceEditor({
       />
       <textarea
         ref={textareaRef}
-        className="source-editor"
+        className={`source-editor ${readOnly ? 'readonly' : ''}`}
         aria-label={ariaLabel === 'Markdown 源码' ? translate(language, 'Markdown源码') : ariaLabel}
         value={value}
         style={sharedStyle}
+        readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
         onScroll={() => {
           syncBackdrop();

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorView } from 'prosemirror-view';
 import { DOMSerializer, type Node as PMNode } from 'prosemirror-model';
 import { undo, redo } from 'prosemirror-history';
-import type { Transaction } from 'prosemirror-state';
+import type { EditorState, Transaction } from 'prosemirror-state';
 import {
   AlignCenter,
   AlignJustify,
@@ -31,6 +31,7 @@ import {
   Minus,
   Monitor,
   Moon,
+  PanelRight,
   Printer,
   Quote,
   Redo2,
@@ -58,7 +59,7 @@ import {
 } from 'lucide-react';
 import { schema } from './editor/schema';
 import { parseMarkdown, serializeDoc } from './editor/markdown';
-import { mountEditor, resetEditor, type PasteMode } from './editor/editor';
+import { mountEditor, createEditorState, resetEditor, type PasteMode } from './editor/editor';
 import * as cmd from './editor/commands';
 import { hydrateMermaid, resetMermaidCache } from './editor/mermaid';
 import { cleanExportHtml, plainTextFromHtml } from './editor/exporters';
@@ -88,6 +89,8 @@ import { PagedDocument } from './PagedDocument';
 import { RenderPages } from './RenderPages';
 import { FindBar } from './FindBar';
 import { SourceEditor, SourceFontPicker } from './SourceEditor';
+import { DocumentTabs, type DocTabMeta } from './DocumentTabs';
+import { ReadOnlyPreview } from './ReadOnlyPreview';
 import { readSourceFont, SOURCE_FONT_KEY, type SourceFontKey } from './sourceHighlight';
 import type { FileInfo } from './types';
 import appIcon from './assets/icon-ui.png';
@@ -187,6 +190,25 @@ type ThemeMode = 'light' | 'dark' | 'system' | 'eye';
 type ViewMode = 'render' | 'source' | 'compare' | 'reading';
 type SplitAxis = 'horizontal' | 'vertical';
 type ZoomKey = 'render' | 'source' | 'compareSource' | 'compareRender' | 'reading';
+let tabIdSeq = 0;
+
+interface DocTab {
+  id: string;
+  file: FileInfo | null;
+  untitled: boolean;
+  untitledIndex: number;
+  state: EditorState;
+  originalText: string;
+  savedText: string;
+  sourceText: string;
+  previewHtml: string;
+  dirty: boolean;
+}
+
+function sameFilePath(left?: string | null, right?: string | null) {
+  if (!left || !right) return false;
+  return left.replace(/\//g, '\\').toLocaleLowerCase() === right.replace(/\//g, '\\').toLocaleLowerCase();
+}
 
 const VIEW_LABELS: Record<ViewMode, { zh: string; en: string }> = {
   render: { zh: '渲染模式', en: 'Render' },
@@ -442,7 +464,14 @@ export default function App() {
   const [file, setFile] = useState<FileInfo | null>(null);
   const [dirty, setDirty] = useState(false);
   const [untitled, setUntitled] = useState(false);
-  const [appVersion, setAppVersion] = useState('0.3.7');
+  const tabsRef = useRef<DocTab[]>([]);
+  const activeTabIdRef = useRef('');
+  const untitledSeqRef = useRef(0);
+  const [tabMetas, setTabMetas] = useState<DocTabMeta[]>([]);
+  const [activeTabId, setActiveTabId] = useState('');
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [compareTargetId, setCompareTargetId] = useState('active');
+  const [appVersion, setAppVersion] = useState('0.4.0');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -482,6 +511,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('render');
   const [splitAxis, setSplitAxis] = useState<SplitAxis>('vertical');
   const [compareSplit, setCompareSplit] = useState(readCompareSplit);
+  const [splitRatio, setSplitRatio] = useState(50);
   const [compareDragging, setCompareDragging] = useState(false);
   const [syncScroll, setSyncScroll] = useState(true);
   const [sourceText, setSourceText] = useState(SAMPLE);
@@ -501,7 +531,6 @@ export default function App() {
   const [findCompareSide, setFindCompareSide] = useState<'source' | 'render'>('source');
   const ribbonRef = useRef<HTMLDivElement | null>(null);
   const workspaceRef = useRef<HTMLElement | null>(null);
-  const compareLayoutRef = useRef<HTMLDivElement | null>(null);
   const syntaxPanelRef = useRef<HTMLDivElement | null>(null);
   const syntaxPreviewRef = useRef<HTMLDivElement | null>(null);
   const syntaxEditorRef = useRef<SyntaxEditRequest | null>(null);
@@ -510,7 +539,8 @@ export default function App() {
   const renderPaperRef = useRef<HTMLDivElement | null>(null);
   const printReadyRef = useRef<Promise<void>>(Promise.resolve());
   const sourceRef = useRef<HTMLTextAreaElement>(null);
-  const compareScrollRef = useRef<HTMLDivElement | null>(null);
+  const mirrorSourceRef = useRef<HTMLTextAreaElement>(null);
+  const secondaryScrollRef = useRef<HTMLDivElement | null>(null);
   const syncingRef = useRef(false);
   const sourceEditingRef = useRef(false);
   const pasteModeRef = useRef<PasteMode>(pasteMode);
@@ -519,6 +549,8 @@ export default function App() {
   const activeZoomKey = zoomKeyFor(viewMode, compareZoomSide);
   const zoom = zooms[activeZoomKey];
   const pageInfo = pageMetrics(pageSetup);
+  const splitVisible = viewMode === 'compare' || splitOpen;
+  const activeSplitRatio = viewMode === 'compare' ? compareSplit : splitRatio;
 
   const changeZoom = useCallback(
     (delta: number, key: ZoomKey = activeZoomKey) => {
@@ -543,6 +575,75 @@ export default function App() {
     (zh: string, en?: string) => translate(language, zh, en),
     [language]
   );
+
+  const tabTitle = useCallback(
+    (tab: DocTab) =>
+      tab.file?.name ||
+      (tab.untitled
+        ? `${t('未命名')}${tab.untitledIndex > 0 ? tab.untitledIndex : ''}.md`
+        : `${t('示例')}.md`),
+    [t]
+  );
+
+  const metaTitle = useCallback(
+    (meta: DocTabMeta) =>
+      meta.fileName ||
+      (meta.untitled
+        ? `${t('未命名')}${meta.untitledIndex > 0 ? meta.untitledIndex : ''}.md`
+        : `${t('示例')}.md`),
+    [t]
+  );
+
+  const tabMetaFor = useCallback(
+    (tab: DocTab): DocTabMeta => ({
+      id: tab.id,
+      fileName: tab.file?.name,
+      path: tab.file?.path,
+      dirty: tab.dirty,
+      untitled: tab.untitled,
+      untitledIndex: tab.untitledIndex
+    }),
+    []
+  );
+
+  const refreshTabMetas = useCallback(() => {
+    setTabMetas(tabsRef.current.map(tabMetaFor));
+  }, [tabMetaFor]);
+
+  const syncTabMeta = useCallback(
+    (tab: DocTab) => {
+      setTabMetas((current) => {
+        const existing = current.find((item) => item.id === tab.id);
+        if (
+          existing &&
+          existing.dirty === tab.dirty &&
+          existing.fileName === tab.file?.name &&
+          existing.path === tab.file?.path &&
+          existing.untitled === tab.untitled &&
+          existing.untitledIndex === tab.untitledIndex
+        ) {
+          return current;
+        }
+        return current.map((item) => (item.id === tab.id ? tabMetaFor(tab) : item));
+      });
+    },
+    [tabMetaFor]
+  );
+
+  const getActiveTab = useCallback(
+    () => tabsRef.current.find((tab) => tab.id === activeTabIdRef.current) || null,
+    []
+  );
+
+  useEffect(() => {
+    if (compareTargetId === 'active') return;
+    if (!tabMetas.some((meta) => meta.id === compareTargetId)) setCompareTargetId('active');
+  }, [compareTargetId, tabMetas]);
+
+  useEffect(() => {
+    if (!tabMetas.length) return;
+    setTabMetas(tabsRef.current.map(tabMetaFor));
+  }, [language, tabMetaFor, tabMetas.length]);
 
   useEffect(() => {
     if (languagePreference !== 'system') {
@@ -683,8 +784,16 @@ export default function App() {
       const changed = !lastDocRef.current || !state.doc.eq(lastDocRef.current);
       lastDocRef.current = state.doc;
       if (changed) {
-        const currentText = serializeDoc(state.doc, originalRef.current);
-        setDirty(currentText !== savedTextRef.current);
+        const tab = getActiveTab();
+        const currentText = serializeDoc(state.doc, tab?.originalText || originalRef.current);
+        if (tab) {
+          tab.state = state;
+          tab.sourceText = currentText;
+          tab.previewHtml = docToHtml(state.doc);
+          tab.dirty = currentText !== tab.savedText;
+          syncTabMeta(tab);
+        }
+        setDirty(tab ? tab.dirty : currentText !== savedTextRef.current);
         setPreviewHtml(docToHtml(state.doc));
         if (!sourceEditingRef.current && document.activeElement !== sourceRef.current) {
           setSourceText(currentText);
@@ -694,14 +803,44 @@ export default function App() {
     }, { getPasteMode: () => pasteModeRef.current, onOpenSyntaxEditor: openSyntaxEditor });
     viewRef.current = handle.view;
     lastDocRef.current = handle.view.state.doc;
-    setSourceText(serializeDoc(handle.view.state.doc, originalRef.current));
-    setPreviewHtml(docToHtml(handle.view.state.doc));
+
+    const initialText = serializeDoc(handle.view.state.doc, initial.text);
+    const tab: DocTab = {
+      id: 'doc-initial',
+      file: null,
+      untitled: false,
+      untitledIndex: 0,
+      state: handle.view.state,
+      originalText: initialText,
+      savedText: initialText,
+      sourceText: initialText,
+      previewHtml: docToHtml(handle.view.state.doc),
+      dirty: false
+    };
+    tabsRef.current = [tab];
+    activeTabIdRef.current = tab.id;
+    setActiveTabId(tab.id);
+    setTabMetas([{
+      id: tab.id,
+      fileName: undefined,
+      path: undefined,
+      dirty: false,
+      untitled: false,
+      untitledIndex: 0
+    }]);
+    originalRef.current = initialText;
+    savedTextRef.current = initialText;
+    setSourceText(initialText);
+    setPreviewHtml(tab.previewHtml);
+    setFile(null);
+    setUntitled(false);
+    setDirty(false);
     refresh();
     return () => {
       handle.view.destroy();
       viewRef.current = null;
     };
-  }, [refresh, openSyntaxEditor]);
+  }, [getActiveTab, openSyntaxEditor, refresh, syncTabMeta]);
 
   const effectiveTheme: 'light' | 'dark' | 'eye' =
     themeMode === 'system' ? (systemDark ? 'dark' : 'light') : themeMode;
@@ -725,8 +864,8 @@ export default function App() {
   }, [api]);
 
   useEffect(() => {
-    api?.setDirty(dirty);
-  }, [api, dirty]);
+    api?.setDirty(tabsRef.current.some((tab) => tab.dirty) || dirty);
+  }, [api, dirty, tabMetas]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -845,16 +984,22 @@ export default function App() {
   }, [printOpen, previewHtml, effectiveTheme, pageSetup, pagination]);
 
   useEffect(() => {
-    if (viewMode !== 'compare') return;
+    if (!splitVisible) return;
     if (sourceRef.current) {
       sourceRef.current.scrollTop = 0;
       sourceRef.current.scrollLeft = 0;
     }
-    if (compareScrollRef.current) {
-      compareScrollRef.current.scrollTop = 0;
-      compareScrollRef.current.scrollLeft = 0;
+    if (secondaryScrollRef.current) {
+      secondaryScrollRef.current.scrollTop = 0;
+      secondaryScrollRef.current.scrollLeft = 0;
     }
-  }, [viewMode, splitAxis]);
+  }, [splitVisible, splitAxis, viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== 'compare' || !secondaryScrollRef.current) return;
+    secondaryScrollRef.current.scrollTop = 0;
+    secondaryScrollRef.current.scrollLeft = 0;
+  }, [compareTargetId, viewMode]);
 
   const selectTab = (next: 'home' | 'insert' | 'view' | 'help') => {
     setTab(next);
@@ -909,24 +1054,25 @@ export default function App() {
   const clampCompareSplit = (value: number) => Math.min(72, Math.max(28, value));
 
   const startCompareResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (viewMode !== 'compare') return;
+    if (viewMode !== 'compare' && !splitOpen) return;
     event.preventDefault();
     event.stopPropagation();
-    const layout = compareLayoutRef.current;
+    const layout = workspaceRef.current;
     if (!layout) return;
     const rect = layout.getBoundingClientRect();
     const vertical = splitAxis === 'vertical';
+    const setRatio = viewMode === 'compare' ? setCompareSplit : setSplitRatio;
     setCompareDragging(true);
-    document.body.classList.add('compare-resizing');
+    document.body.classList.add('compare-resizing', vertical ? 'vertical' : 'horizontal');
     const move = (moveEvent: PointerEvent) => {
       const ratio = vertical
         ? (moveEvent.clientX - rect.left) / Math.max(1, rect.width)
         : (moveEvent.clientY - rect.top) / Math.max(1, rect.height);
-      setCompareSplit(clampCompareSplit(ratio * 100));
+      setRatio(clampCompareSplit(ratio * 100));
     };
     const finish = () => {
       setCompareDragging(false);
-      document.body.classList.remove('compare-resizing');
+      document.body.classList.remove('compare-resizing', 'vertical', 'horizontal');
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', finish);
@@ -937,7 +1083,21 @@ export default function App() {
   };
 
   const nudgeCompareSplit = (delta: number) => {
-    setCompareSplit((current) => clampCompareSplit(current + delta));
+    if (viewMode === 'compare') {
+      setCompareSplit((current) => clampCompareSplit(current + delta));
+    } else {
+      setSplitRatio((current) => clampCompareSplit(current + delta));
+    }
+  };
+
+  const toggleSplit = () => {
+    if (viewMode === 'compare') return;
+    setSplitOpen((value) => !value);
+  };
+
+  const chooseSplitAxis = (axis: SplitAxis) => {
+    setSplitAxis(axis);
+    if (viewMode !== 'compare') setSplitOpen(true);
   };
 
   const groupOrderIndex = (label: string) => {
@@ -954,47 +1114,131 @@ export default function App() {
     language
   });
 
-  const confirmDiscard = useCallback(() => {
-    if (!dirty) return true;
-    return window.confirm(t('当前文档有未保存的更改继续操作将丢失这些更改确定继续吗', 'The current document has unsaved changes. Continuing will discard them. Continue?'));
-  }, [dirty, t]);
+  const showTab = useCallback(
+    (tab: DocTab) => {
+      const view = viewRef.current;
+      if (view) view.updateState(tab.state);
+      activeTabIdRef.current = tab.id;
+      setActiveTabId(tab.id);
+      originalRef.current = tab.originalText;
+      savedTextRef.current = tab.savedText;
+      lastDocRef.current = tab.state.doc;
+      setFile(tab.file);
+      setUntitled(tab.untitled);
+      setDirty(tab.dirty);
+      setSourceText(tab.sourceText);
+      setPreviewHtml(tab.previewHtml);
+      sourceEditingRef.current = false;
+      setSyntaxEditor(null);
+      refresh();
+    },
+    [refresh]
+  );
 
-  const loadInfo = useCallback(
+  const focusActiveEditor = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (viewMode === 'source' || viewMode === 'compare') sourceRef.current?.focus();
+      else if (viewMode === 'render') viewRef.current?.focus();
+    });
+  }, [viewMode]);
+
+  const activateTab = useCallback(
+    (id: string, focus = false) => {
+      if (id === activeTabIdRef.current) {
+        if (focus) focusActiveEditor();
+        return;
+      }
+      const current = getActiveTab();
+      if (current && viewRef.current) current.state = viewRef.current.state;
+      const next = tabsRef.current.find((tab) => tab.id === id);
+      if (!next) return;
+      showTab(next);
+      if (focus) focusActiveEditor();
+    },
+    [focusActiveEditor, getActiveTab, showTab]
+  );
+
+  const makeTabId = () => `doc-${Date.now().toString(36)}-${++tabIdSeq}`;
+
+  const makeBlankTab = useCallback((): DocTab => {
+    const parsed = parseMarkdown('');
+    return {
+      id: makeTabId(),
+      file: null,
+      untitled: true,
+      untitledIndex: ++untitledSeqRef.current,
+      state: createEditorState(parsed.doc),
+      originalText: parsed.text,
+      savedText: parsed.text,
+      sourceText: parsed.text,
+      previewHtml: docToHtml(parsed.doc),
+      dirty: false
+    };
+  }, []);
+
+  const addTabRecord = useCallback(
+    (tab: DocTab, activate = true) => {
+      tabsRef.current = [...tabsRef.current, tab];
+      setTabMetas(tabsRef.current.map(tabMetaFor));
+      if (activate) showTab(tab);
+    },
+    [showTab, tabMetaFor]
+  );
+
+  const addFileInfo = useCallback(
     (info: FileInfo | null) => {
       if (!info) return;
       if (info.error) {
         window.alert(`${t('打开失败')}: ${info.error}`);
         return;
       }
-      const parsed = parseMarkdown(info.text);
-      if (viewRef.current) {
-        resetEditor(viewRef.current, parsed.doc);
-        lastDocRef.current = viewRef.current.state.doc;
+      const existing = tabsRef.current.find((tab) => sameFilePath(tab.file?.path, info.path));
+      if (existing) {
+        activateTab(existing.id);
+        setFileMenu(false);
+        return;
       }
-      originalRef.current = parsed.text;
-      savedTextRef.current = parsed.text;
-      setSourceText(parsed.text);
-      setPreviewHtml(docToHtml(parsed.doc));
-      setFile(info);
-      setUntitled(false);
-      setDirty(false);
+      const parsed = parseMarkdown(info.text);
+      const tab: DocTab = {
+        id: makeTabId(),
+        file: info,
+        untitled: false,
+        untitledIndex: 0,
+        state: createEditorState(parsed.doc),
+        originalText: parsed.text,
+        savedText: parsed.text,
+        sourceText: parsed.text,
+        previewHtml: docToHtml(parsed.doc),
+        dirty: false
+      };
+      const onlyUntouchedSample =
+        tabsRef.current.length === 1 &&
+        tabsRef.current[0].id === 'doc-initial' &&
+        !tabsRef.current[0].dirty &&
+        !tabsRef.current[0].file;
+      if (onlyUntouchedSample) {
+        tabsRef.current = [tab];
+        setTabMetas(tabsRef.current.map(tabMetaFor));
+        showTab(tab);
+      } else {
+        addTabRecord(tab, true);
+      }
       setFileMenu(false);
-      refresh();
     },
-    [refresh, t]
+    [activateTab, addTabRecord, showTab, t, tabMetaFor]
   );
 
   const openPath = useCallback(
     async (path: string) => {
-      if (!api || !confirmDiscard()) return;
+      if (!api) return;
       try {
         const info = await api.readFile(path);
-        loadInfo(info);
+        addFileInfo(info);
       } catch (error) {
         window.alert(`${t('打开失败')}: ${String((error as Error)?.message || error)}`);
       }
     },
-    [api, confirmDiscard, loadInfo, t]
+    [addFileInfo, api, t]
   );
 
   const openFile = useCallback(async () => {
@@ -1002,64 +1246,87 @@ export default function App() {
       window.alert(t('请在Electron窗口中运行以打开本地文件', 'Run the Electron window to open local files.'));
       return;
     }
-    if (!confirmDiscard()) return;
     try {
       const info = await api.openFile();
-      if (info) loadInfo(info);
+      if (info) addFileInfo(info);
     } catch (error) {
       window.alert(`${t('打开失败')}: ${String((error as Error)?.message || error)}`);
     }
-  }, [api, confirmDiscard, loadInfo, t]);
+  }, [addFileInfo, api, t]);
 
   const newDocument = useCallback(() => {
-    if (!confirmDiscard()) return;
-    const parsed = parseMarkdown('');
-    if (viewRef.current) {
-      resetEditor(viewRef.current, parsed.doc);
-      lastDocRef.current = viewRef.current.state.doc;
-    }
-    originalRef.current = parsed.text;
-    savedTextRef.current = parsed.text;
-    setSourceText(parsed.text);
-    setPreviewHtml(docToHtml(parsed.doc));
-    setFile(null);
-    setUntitled(true);
-    setDirty(false);
+    addTabRecord(makeBlankTab(), true);
     setFileMenu(false);
-    refresh();
-  }, [confirmDiscard, refresh]);
+    focusActiveEditor();
+  }, [addTabRecord, focusActiveEditor, makeBlankTab]);
+
+  const closeTab = useCallback(
+    (id?: string) => {
+      const targetId = id || activeTabIdRef.current;
+      const tab = tabsRef.current.find((item) => item.id === targetId);
+      if (!tab) return;
+      const label = tabTitle(tab);
+      if (
+        tab.dirty &&
+        !window.confirm(
+          t(
+            `文档“${label}”有未保存的更改，关闭将丢失这些更改。确定关闭吗？`,
+            `"${label}" has unsaved changes that will be lost. Close it?`
+          )
+        )
+      ) {
+        return;
+      }
+      const index = tabsRef.current.findIndex((item) => item.id === targetId);
+      const remaining = tabsRef.current.filter((item) => item.id !== targetId);
+      if (!remaining.length) {
+        const blank = makeBlankTab();
+        tabsRef.current = [blank];
+        setTabMetas([tabMetaFor(blank)]);
+        showTab(blank);
+        focusActiveEditor();
+        return;
+      }
+      tabsRef.current = remaining;
+      setTabMetas(remaining.map(tabMetaFor));
+      if (targetId === activeTabIdRef.current) {
+        showTab(remaining[Math.min(index, remaining.length - 1)]);
+        focusActiveEditor();
+      }
+    },
+    [focusActiveEditor, makeBlankTab, showTab, t, tabMetaFor, tabTitle]
+  );
 
   const closeWindow = useCallback(() => {
     if (api) {
-      // Flush the dirty flag before asking the main process to close, so a
-      // click right after typing cannot slip past the native save prompt.
-      api.setDirty(dirty);
+      api.setDirty(tabsRef.current.some((tab) => tab.dirty));
       api.close();
     } else {
       window.close();
     }
-  }, [api, dirty]);
+  }, [api]);
 
   const doSave = useCallback(
     async (saveAs = false): Promise<boolean> => {
       const view = viewRef.current;
-      if (!view) return false;
+      const tab = getActiveTab();
+      if (!view || !tab) return false;
       if (!api) {
         window.alert(t('请在Electron窗口中运行以保存文件', 'Run the Electron window to save files.'));
         return false;
       }
-      const text = serializeDoc(view.state.doc, originalRef.current);
+      const text = serializeDoc(view.state.doc, tab.originalText);
       const payload = {
-        path: file?.path,
+        path: tab.file?.path,
         text,
-        encoding: file?.encoding || 'utf-8',
-        eol: file?.eol || 'LF',
-        bom: file?.bom || false,
-        suggestedName: file?.name || `${t('未命名')}.md`
+        encoding: tab.file?.encoding || 'utf-8',
+        eol: tab.file?.eol || 'LF',
+        bom: tab.file?.bom || false,
+        suggestedName: tab.file?.name || tabTitle(tab)
       };
       let result: { ok: boolean; path?: string; filePath?: string; name?: string; error?: string } | null = null;
       try {
-        result = saveAs || !file?.path ? await api.saveFileAs(payload) : await api.saveFile(payload);
+        result = saveAs || !tab.file?.path ? await api.saveFileAs(payload) : await api.saveFile(payload);
       } catch (error) {
         window.alert(`${t('保存失败', 'Save failed')}: ${String((error as Error)?.message || error)}`);
         return false;
@@ -1069,36 +1336,61 @@ export default function App() {
         window.alert(`${t('保存失败', 'Save failed')}: ${result.error || t('未知错误', 'Unknown error')}`);
         return false;
       }
-      const savedPath = result.filePath || result.path || file?.path || '';
-      const savedName = result.name || savedPath.split(/[\\/]/).pop() || file?.name || `${t('未命名')}.md`;
-      setFile((current) => ({
+      const savedPath = result.filePath || result.path || tab.file?.path || '';
+      const savedName = result.name || savedPath.split(/[\\/]/).pop() || tab.file?.name || tabTitle(tab);
+      const savedFile: FileInfo = {
         path: savedPath,
         name: savedName,
-        text: current?.text || '',
-        encoding: current?.encoding || 'utf-8',
-        bom: current?.bom || false,
-        eol: current?.eol || 'LF'
-      }));
+        text: tab.file?.text || '',
+        encoding: tab.file?.encoding || 'utf-8',
+        bom: tab.file?.bom || false,
+        eol: tab.file?.eol || 'LF'
+      };
+      tab.file = savedFile;
+      tab.untitled = false;
+      tab.state = view.state;
+      tab.originalText = text;
+      tab.savedText = text;
+      tab.sourceText = serializeDoc(view.state.doc, text);
+      tab.previewHtml = docToHtml(view.state.doc);
+      tab.dirty = tab.sourceText !== text;
       originalRef.current = text;
       savedTextRef.current = text;
-      const currentText = serializeDoc(view.state.doc, text);
-      setSourceText(currentText);
+      setFile(savedFile);
+      setSourceText(tab.sourceText);
+      setPreviewHtml(tab.previewHtml);
       setUntitled(false);
-      setDirty(currentText !== text);
+      setDirty(tab.dirty);
+      syncTabMeta(tab);
       setFileMenu(false);
       return true;
     },
-    [api, file, t]
+    [api, getActiveTab, syncTabMeta, t, tabTitle]
   );
+
+  const saveAllBeforeClose = useCallback(async () => {
+    const activeId = activeTabIdRef.current;
+    const order = [
+      ...tabsRef.current.filter((tab) => tab.id === activeId),
+      ...tabsRef.current.filter((tab) => tab.id !== activeId)
+    ];
+    for (const tab of order) {
+      if (!tab.dirty) continue;
+      if (tab.id !== activeTabIdRef.current) activateTab(tab.id);
+      const saved = await doSave(false);
+      if (!saved) return false;
+    }
+    return true;
+  }, [activateTab, doSave]);
 
   useEffect(() => {
     if (!api) return;
     return api.onSaveBeforeClose(() => {
-      void doSave(false).then((saved) => {
+      void saveAllBeforeClose().then((saved) => {
         if (saved) api.confirmClose();
       });
     });
-  }, [api, doSave]);
+  }, [api, saveAllBeforeClose]);
 
   const save = useCallback(() => {
     void doSave(false);
@@ -1112,6 +1404,16 @@ export default function App() {
     const handler = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) return;
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const tabs = tabsRef.current;
+        if (tabs.length < 2) return;
+        const index = tabs.findIndex((tab) => tab.id === activeTabIdRef.current);
+        const delta = event.shiftKey ? -1 : 1;
+        const next = tabs[(index + delta + tabs.length) % tabs.length];
+        activateTab(next.id, true);
+        return;
+      }
       const key = event.key.toLowerCase();
       if (key === 's') {
         event.preventDefault();
@@ -1123,6 +1425,9 @@ export default function App() {
       } else if (key === 'n') {
         event.preventDefault();
         newDocument();
+      } else if (key === 'w') {
+        event.preventDefault();
+        closeTab();
       } else if (key === 'p') {
         event.preventDefault();
         const view = viewRef.current;
@@ -1141,7 +1446,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [save, saveAs, openFile, newDocument]);
+  }, [save, saveAs, openFile, newDocument, closeTab, activateTab]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -1236,13 +1541,18 @@ export default function App() {
 
   const switchView = (next: ViewMode) => {
     const view = viewRef.current;
+    const tab = getActiveTab();
     if (next === 'source' || next === 'compare') {
       if ((viewMode === 'render' || viewMode === 'reading') && view) {
-        setSourceText(serializeDoc(view.state.doc, originalRef.current));
+        const currentText = serializeDoc(view.state.doc, originalRef.current);
+        setSourceText(currentText);
+        if (tab) tab.sourceText = currentText;
       }
     }
     if (next === 'reading' && view) {
-      setPreviewHtml(docToHtml(view.state.doc));
+      const html = docToHtml(view.state.doc);
+      setPreviewHtml(html);
+      if (tab) tab.previewHtml = html;
     }
     if (next === 'render' && view) {
       const current = serializeDoc(view.state.doc, originalRef.current);
@@ -1251,7 +1561,16 @@ export default function App() {
         resetEditor(view, parsed.doc);
         lastDocRef.current = view.state.doc;
         originalRef.current = parsed.text;
-        setPreviewHtml(docToHtml(parsed.doc));
+        const html = docToHtml(parsed.doc);
+        setPreviewHtml(html);
+        if (tab) {
+          tab.state = view.state;
+          tab.originalText = parsed.text;
+          tab.sourceText = parsed.text;
+          tab.previewHtml = html;
+          tab.dirty = parsed.text !== tab.savedText;
+          syncTabMeta(tab);
+        }
         refresh();
       }
     }
@@ -1269,16 +1588,26 @@ export default function App() {
       resetEditor(view, parsed.doc);
       lastDocRef.current = view.state.doc;
     }
-    setPreviewHtml(docToHtml(parsed.doc));
-    setDirty(value !== savedTextRef.current);
+    const html = docToHtml(parsed.doc);
+    setPreviewHtml(html);
+    const tab = getActiveTab();
+    if (tab) {
+      tab.state = view?.state || tab.state;
+      tab.originalText = parsed.text;
+      tab.sourceText = value;
+      tab.previewHtml = html;
+      tab.dirty = value !== tab.savedText;
+      syncTabMeta(tab);
+    }
+    setDirty(tab ? tab.dirty : value !== savedTextRef.current);
     refresh();
     sourceEditingRef.current = false;
   };
 
   const syncPanes = (origin: 'source' | 'render') => {
     if (!syncScroll || viewMode !== 'compare' || syncingRef.current) return;
-    const from = origin === 'source' ? sourceRef.current : compareScrollRef.current;
-    const to = origin === 'source' ? compareScrollRef.current : sourceRef.current;
+    const from = origin === 'source' ? sourceRef.current : secondaryScrollRef.current;
+    const to = origin === 'source' ? secondaryScrollRef.current : sourceRef.current;
     if (!from || !to) return;
     syncingRef.current = true;
     const topRange = from.scrollHeight - from.clientHeight;
@@ -1480,13 +1809,22 @@ export default function App() {
     }
   }
 
+  const activeTab = getActiveTab();
+  const compareTargetTab =
+    viewMode === 'compare'
+      ? compareTargetId === 'active'
+        ? activeTab
+        : tabsRef.current.find((tab) => tab.id === compareTargetId) || activeTab
+      : null;
+  const compareTargetHtml = compareTargetTab?.previewHtml ?? previewHtml;
+
   return (
     <div className="app">
       <style>{printPageCss}</style>
       <header
         className="titlebar"
         onDoubleClick={(event) => {
-          if ((event.target as HTMLElement).closest('button')) return;
+          if ((event.target as HTMLElement).closest('button, .doc-tab, .doc-tab-actions')) return;
           api?.maximize();
         }}
       >
@@ -1508,10 +1846,16 @@ export default function App() {
             <Redo2 size={17} />
           </button>
         </div>
-        <div className="doc-title" title={file?.name || (untitled ? t('未命名') + '.md' : t('示例') + '.md')}>
-          {file?.name || (untitled ? t('未命名') + '.md' : t('示例') + '.md')}
-          {dirty ? <span className="dirty-dot" aria-label={t('有未保存的更改')} /> : null}
-        </div>
+        <DocumentTabs
+          tabs={tabMetas}
+          activeId={activeTabId}
+          onActivate={(id) => activateTab(id, true)}
+          onClose={closeTab}
+          onNew={newDocument}
+          onOpen={() => void openFile()}
+          onCloseActive={() => closeTab()}
+          language={language}
+        />
         <div className="titlebar-right">
           <button
             className="quick"
@@ -1738,26 +2082,50 @@ export default function App() {
               </Group>
               <Group label={t('分屏')} {...groupProps('分屏')}>
                 <ToolButton
+                  icon={PanelRight}
+                  label={t('分屏')}
+                  title={
+                    viewMode === 'compare'
+                      ? t('对照模式始终分屏')
+                      : splitOpen
+                        ? t('关闭分屏')
+                        : t('同一文件分成两个窗格，独立滚动')
+                  }
+                  active={splitVisible}
+                  disabled={viewMode === 'compare'}
+                  onClick={toggleSplit}
+                />
+                <ToolButton
                   icon={Columns2}
                   label={t('垂直')}
-                  title={language === 'en' ? 'Side-by-side split; horizontal scrolling stays in sync' : '垂直分屏：左右排列，水平滚动同步'}
-                  active={splitAxis === 'vertical'}
-                  disabled={viewMode !== 'compare'}
-                  onClick={() => setSplitAxis('vertical')}
+                  title={
+                    viewMode === 'compare'
+                      ? t('左右排列，源码与渲染同步滚动')
+                      : t('左右分屏，两个窗格独立滚动')
+                  }
+                  active={splitAxis === 'vertical' && splitVisible}
+                  onClick={() => chooseSplitAxis('vertical')}
                 />
                 <ToolButton
                   icon={Rows2}
                   label={t('水平')}
-                  title={language === 'en' ? 'Stacked split; vertical scrolling stays in sync' : '水平分屏：上下排列，垂直滚动同步'}
-                  active={splitAxis === 'horizontal'}
-                  disabled={viewMode !== 'compare'}
-                  onClick={() => setSplitAxis('horizontal')}
+                  title={
+                    viewMode === 'compare'
+                      ? t('上下排列，源码与渲染同步滚动')
+                      : t('上下分屏，两个窗格独立滚动')
+                  }
+                  active={splitAxis === 'horizontal' && splitVisible}
+                  onClick={() => chooseSplitAxis('horizontal')}
                 />
                 <ToolButton
                   icon={RefreshCw}
                   label={t('同步')}
-                  title={language === 'en' ? 'Turn scroll sync on / off' : '开启 / 关闭滚动同步'}
-                  active={syncScroll}
+                  title={
+                    viewMode === 'compare'
+                      ? t('开启 / 关闭源码与对照文档的滚动同步')
+                      : t('仅对照模式支持同步滚动；非对照分屏始终独立滚动')
+                  }
+                  active={syncScroll && viewMode === 'compare'}
                   disabled={viewMode !== 'compare'}
                   onClick={() => setSyncScroll((value) => !value)}
                 />
@@ -1781,11 +2149,6 @@ export default function App() {
                 </div>
                 <ToolButton icon={ZoomIn} label={t('放大')} onClick={() => changeZoom(10)} />
               </Group>
-              <div className="ribbon-hint">
-                {language === 'en'
-                  ? 'Zoom works in Render, Source, Compare and Reading. In Compare mode, hover a pane and use Ctrl + wheel to zoom that pane independently.'
-                  : '渲染 / 源码 / 对照 / 阅读均支持缩放；对照模式将鼠标移到某一栏后，可用 Ctrl+滚轮单独缩放该栏。'}
-              </div>
             </>
           ) : (
             <>
@@ -1808,7 +2171,7 @@ export default function App() {
                   <img src={appIcon} alt="" />
                   <div>
                     <strong>{language === 'en' ? 'Doc Lite' : '小文 Doc Lite'}</strong>
-                    <span>v{appVersion} · {t('体验改造版', 'Experience update')}</span>
+                    <span>v{appVersion} · {t('多文件版', 'Multi-file edition')}</span>
                   </div>
                 </div>
               </Group>
@@ -1949,20 +2312,25 @@ export default function App() {
 
       <main
         ref={workspaceRef}
-        className={`workspace view-${viewMode} split-${splitAxis}`}
+        className={`workspace view-${viewMode} split-${splitAxis} ${splitVisible ? 'has-split' : ''} ${compareDragging ? 'dragging' : ''}`}
         data-theme={effectiveTheme === 'eye' ? 'eye' : undefined}
         onClick={() => fileMenu && setFileMenu(false)}
       >
-        {viewMode === 'compare' ? (
-          <div
-            ref={compareLayoutRef}
-            className={`compare-layout ${splitAxis} ${compareDragging ? 'dragging' : ''}`}
-          >
-            <section
-              className="source-pane compare-source"
-              style={{ flexBasis: `${compareSplit}%` }}
-              onPointerEnter={() => setCompareZoomSide('source')}
-            >
+        <div
+          className={`primary-region mode-${viewMode}`}
+          style={splitVisible ? { flexBasis: `${activeSplitRatio}%` } : undefined}
+        >
+          {splitVisible && (viewMode === 'render' || viewMode === 'reading') ? (
+            <div className="pane-head pane-head-sticky split-primary-head">
+              <span className="pane-title">
+                {viewMode === 'render' ? <FileText size={14} /> : <Eye size={14} />}
+                {activeTab ? tabTitle(activeTab) : t('当前文档')}
+              </span>
+              <span className="pane-meta">{t('左侧 · 当前文档')}</span>
+            </div>
+          ) : null}
+          {viewMode === 'compare' ? (
+            <section className="source-pane compare-source" onPointerEnter={() => setCompareZoomSide('source')}>
               <div className="pane-head">
                 <span className="pane-title"><FileCode2 size={14} /> {t('Markdown源码')}</span>
                 <div className="pane-head-tools">
@@ -1991,14 +2359,95 @@ export default function App() {
                 language={language}
               />
             </section>
+          ) : viewMode === 'source' ? (
+            <section className={`source-pane full-source ${splitVisible ? 'in-split' : ''}`}>
+              <div className="pane-head">
+                <span className="pane-title"><FileCode2 size={14} /> {t('Markdown源码')}</span>
+                <div className="pane-head-tools">
+                  <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} />
+                  <span className="pane-meta">
+                    {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')} ·{' '}
+                    {splitVisible ? t('右侧只读镜像') : t('直接编辑将同步渲染')}
+                    {pagination ? ` · ${pageSetupLabel(pageSetup, language)} · ${t('约')} ${sourcePageStats(sourceText, 13 * zooms.source / 100, pageInfo.contentHeightPx).pages} ${t('页')}` : ''}
+                  </span>
+                  <span className="pane-zoom">
+                    <button onClick={() => changeZoom(-10, 'source')}>−</button>
+                    {zooms.source}%
+                    <button onClick={() => changeZoom(10, 'source')}>＋</button>
+                  </span>
+                </div>
+              </div>
+              <SourceEditor
+                textareaRef={sourceRef}
+                value={sourceText}
+                onChange={handleSourceChange}
+                fontKey={sourceFont}
+                fontSize={13 * zooms.source / 100}
+                paged={pagination}
+                pageHeight={pageInfo.contentHeightPx}
+                ariaLabel={t('Markdown源码')}
+                language={language}
+              />
+            </section>
+          ) : viewMode === 'reading' ? (
+            <div className={`reading-surface ${splitVisible ? 'split-reading-surface' : ''}`}>
+              {pagination ? (
+                <PagedDocument
+                  html={previewHtml}
+                  setup={pageSetup}
+                  variant="reading"
+                  zoom={zooms.reading / 100}
+                  gapHidden={pageGapHidden}
+                  onToggleGap={() => setPageGapHidden((value) => !value)}
+                  className="reading-paged"
+                  language={language}
+                />
+              ) : (
+                <div
+                  className="paper preview-paper"
+                  style={{ zoom: zooms.reading / 100 } as React.CSSProperties}
+                >
+                  <div className="ProseMirror preview-doc reading-doc" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+                </div>
+              )}
+            </div>
+          ) : null}
+          <div
+            ref={renderPaperRef}
+            className={`paper editor-paper ${viewMode === 'render' ? '' : 'hidden-paper'} ${pagination ? 'paged render-paged-paper' : ''}`}
+            style={{
+              zoom: zooms.render / 100,
+              ...(pagination ? pagePaperStyle(pageSetup) : {})
+            } as React.CSSProperties}
+          >
+            <RenderPages
+              paperRef={renderPaperRef}
+              hostRef={hostRef}
+              setup={pageSetup}
+              enabled={pagination && viewMode === 'render'}
+              gapHidden={pageGapHidden}
+              onToggleGap={() => setPageGapHidden((value) => !value)}
+              zoom={zooms.render / 100}
+              revision={tick}
+              language={language}
+            />
+            <div ref={hostRef} className="editor-host" />
+          </div>
+        </div>
+
+        {splitVisible ? (
+          <>
             <div
-              className={`compare-divider ${compareDragging ? 'active' : ''}`}
+              className={`compare-divider split-divider ${compareDragging ? 'active' : ''}`}
               role="separator"
               aria-orientation={splitAxis === 'vertical' ? 'vertical' : 'horizontal'}
-              aria-label={language === 'en' ? 'Drag to resize the panes' : '拖动调整两栏大小'}
+              aria-label={t('拖动调整两栏大小')}
               tabIndex={0}
               onPointerDown={startCompareResize}
-              onDoubleClick={() => setCompareSplit(46)}
+              onDoubleClick={() => {
+                if (viewMode === 'compare') setCompareSplit(46);
+                else setSplitRatio(50);
+              }}
               onKeyDown={(event) => {
                 const relevant = splitAxis === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
                 if (!relevant.includes(event.key)) return;
@@ -2007,117 +2456,101 @@ export default function App() {
                 nudgeCompareSplit(decrease ? -2 : 2);
               }}
             />
-            <section
-              className="compare-render"
-              ref={compareScrollRef}
-              onPointerEnter={() => setCompareZoomSide('render')}
-              onScroll={() => syncPanes('render')}
-            >
-              <div className="pane-head pane-head-sticky">
-                <span className="pane-title"><FileText size={14} /> {t('渲染结果')}</span>
-                <div className="pane-head-tools">
-                  <span className="pane-meta">{splitAxis === 'vertical' ? t('左右分屏水平滚动同步') : t('上下分屏垂直滚动同步')}</span>
-                  <span className="pane-zoom">
-                    <button onClick={() => changeZoom(-10, 'compareRender')}>−</button>
-                    {zooms.compareRender}%
-                    <button onClick={() => changeZoom(10, 'compareRender')}>＋</button>
-                  </span>
+            {viewMode === 'compare' ? (
+              <section
+                className="secondary-region compare-render"
+                ref={secondaryScrollRef}
+                onPointerEnter={() => setCompareZoomSide('render')}
+                onScroll={() => syncPanes('render')}
+              >
+                <div className="pane-head pane-head-sticky">
+                  <span className="pane-title"><FileText size={14} /> {t('对照文档')}</span>
+                  <div className="pane-head-tools">
+                    <select
+                      className="compare-doc-select"
+                      value={compareTargetId}
+                      aria-label={t('选择对照文档')}
+                      title={t('选择要固定到右侧的文档')}
+                      onChange={(event) => setCompareTargetId(event.target.value)}
+                    >
+                      <option value="active">{t('跟随当前文档')}</option>
+                      {tabMetas.map((meta) => (
+                        <option key={meta.id} value={meta.id}>
+                          {metaTitle(meta)}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="pane-meta">
+                      {syncScroll ? t('滚动同步') : t('滚动同步已关闭')}
+                    </span>
+                    <span className="pane-zoom">
+                      <button onClick={() => changeZoom(-10, 'compareRender')}>−</button>
+                      {zooms.compareRender}%
+                      <button onClick={() => changeZoom(10, 'compareRender')}>＋</button>
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="compare-paper-wrap">
-                {pagination ? (
-                  <PagedDocument
-                    html={previewHtml}
+                <div className="compare-paper-wrap">
+                  <ReadOnlyPreview
+                    html={compareTargetHtml}
                     setup={pageSetup}
                     variant="compare"
                     zoom={zooms.compareRender / 100}
+                    pagination={pagination}
                     gapHidden={pageGapHidden}
                     onToggleGap={() => setPageGapHidden((value) => !value)}
                     className="compare-paged"
                     language={language}
                   />
+                </div>
+              </section>
+            ) : (
+              <section className={`secondary-region split-secondary ${viewMode === 'source' ? 'source-mirror-pane' : 'preview-mirror-pane'}`}>
+                <div className="pane-head pane-head-sticky">
+                  <span className="pane-title">
+                    {viewMode === 'source' ? <FileCode2 size={14} /> : <Eye size={14} />}
+                    {t('只读镜像')}
+                  </span>
+                  <div className="pane-head-tools">
+                    <span className="pane-meta">
+                      {viewMode === 'source'
+                        ? t('同一文件 · 独立滚动')
+                        : t('同一文件 · 独立滚动，不跟随左侧')}
+                    </span>
+                  </div>
+                </div>
+                {viewMode === 'source' ? (
+                  <SourceEditor
+                    textareaRef={mirrorSourceRef}
+                    value={sourceText}
+                    onChange={() => undefined}
+                    fontKey={sourceFont}
+                    fontSize={13 * zooms.source / 100}
+                    paged={pagination}
+                    pageHeight={pageInfo.contentHeightPx}
+                    readOnly
+                    ariaLabel={t('只读镜像')}
+                    language={language}
+                  />
                 ) : (
-                  <div
-                    className="paper compare-paper"
-                    style={{ zoom: zooms.compareRender / 100 } as React.CSSProperties}
-                  >
-                    <div className="ProseMirror preview-doc" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+                  <div className={`split-scroll ${pagination ? 'paged' : ''}`} ref={secondaryScrollRef}>
+                    <ReadOnlyPreview
+                      html={previewHtml}
+                      setup={pageSetup}
+                      variant={viewMode === 'reading' ? 'reading' : 'mirror'}
+                      zoom={viewMode === 'reading' ? zooms.reading / 100 : zooms.render / 100}
+                      pagination={pagination}
+                      gapHidden={pageGapHidden}
+                      onToggleGap={() => setPageGapHidden((value) => !value)}
+                      className={viewMode === 'reading' ? 'reading-paged split-reading-paged' : 'split-render-paged'}
+                      language={language}
+                    />
                   </div>
                 )}
-              </div>
-            </section>
-          </div>
-        ) : viewMode === 'source' ? (
-          <section className="source-pane full-source">
-            <div className="pane-head">
-              <span className="pane-title"><FileCode2 size={14} /> {t('Markdown源码')}</span>
-              <div className="pane-head-tools">
-                <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} />
-                <span className="pane-meta">
-                  {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')} · {language === 'en' ? 'Edits sync to the rendered document' : '直接编辑将同步渲染'}
-                  {pagination ? ` · ${pageSetupLabel(pageSetup, language)} · ${t('约')} ${sourcePageStats(sourceText, 13 * zooms.source / 100, pageInfo.contentHeightPx).pages} ${t('页')}` : ''}
-                </span>
-                <span className="pane-zoom">
-                  <button onClick={() => changeZoom(-10, 'source')}>−</button>
-                  {zooms.source}%
-                  <button onClick={() => changeZoom(10, 'source')}>＋</button>
-                </span>
-              </div>
-            </div>
-            <SourceEditor
-              textareaRef={sourceRef}
-              value={sourceText}
-              onChange={handleSourceChange}
-              fontKey={sourceFont}
-              fontSize={13 * zooms.source / 100}
-              paged={pagination}
-              pageHeight={pageInfo.contentHeightPx}
-              ariaLabel={t('Markdown源码')}
-              language={language}
-            />
-          </section>
-        ) : viewMode === 'reading' ? (
-          pagination ? (
-            <PagedDocument
-              html={previewHtml}
-              setup={pageSetup}
-              variant="reading"
-              zoom={zooms.reading / 100}
-              gapHidden={pageGapHidden}
-              onToggleGap={() => setPageGapHidden((value) => !value)}
-              className="reading-paged"
-              language={language}
-            />
-          ) : (
-            <div
-              className="paper preview-paper"
-              style={{ zoom: zooms.reading / 100 } as React.CSSProperties}
-            >
-              <div className="ProseMirror preview-doc reading-doc" dangerouslySetInnerHTML={{ __html: previewHtml }} />
-            </div>
-          )
+              </section>
+            )}
+          </>
         ) : null}
-        <div
-          ref={renderPaperRef}
-          className={`paper editor-paper ${viewMode === 'render' ? '' : 'hidden-paper'} ${pagination ? 'paged render-paged-paper' : ''}`}
-          style={{
-            zoom: zooms.render / 100,
-            ...(pagination ? pagePaperStyle(pageSetup) : {})
-          } as React.CSSProperties}
-        >
-          <RenderPages
-            paperRef={renderPaperRef}
-            hostRef={hostRef}
-            setup={pageSetup}
-            enabled={pagination && viewMode === 'render'}
-            gapHidden={pageGapHidden}
-            onToggleGap={() => setPageGapHidden((value) => !value)}
-            zoom={zooms.render / 100}
-            revision={tick}
-            language={language}
-          />
-          <div ref={hostRef} className="editor-host" />
-        </div>
       </main>
 
       {syntaxEditor ? (
@@ -2181,6 +2614,8 @@ export default function App() {
       <footer className="statusbar">
         <span className={`status-msg ${dirty ? 'dirty' : ''}`}>{dirty ? t('未保存') : t('就绪')}</span>
         <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'source' || viewMode === 'compare' ? t('源码编辑') : t('编辑中')}</span>
+        <span>{language === 'en' ? `${tabMetas.length} document${tabMetas.length === 1 ? '' : 's'}` : `${tabMetas.length} 个文档`}</span>
+        {splitVisible && viewMode !== 'compare' ? <span>{t('分屏 · 独立滚动')}</span> : null}
         <span>{t('字数')} {stats.words}</span>
         <span>{t('字符数')} {stats.chars}</span>
         <span>{encodingLabel(file?.encoding || 'utf-8')}</span>

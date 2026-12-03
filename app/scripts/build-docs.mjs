@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p4-040',
+    group: 'current',
+    zh: 'P4-多文件页签与独立分屏-0.4.0.md',
+    en: 'en/P4-tabs-and-split-0.4.0.md',
+    zhTitle: 'P4 多文件页签与独立分屏 · 0.4.0',
+    enTitle: 'P4 Multi-file Tabs & Split View · 0.4.0',
+    zhDesc: 'WPS 风格多文件页签、非对照分屏独立滚动、多文件对照与同步滚动。',
+    enDesc: 'WPS-style multi-file tabs, independent non-compare split and cross-file compare with sync.',
+  },
+  {
     id: 'p3-039',
     group: 'current',
     zh: 'P3-分页边距与瘦身-0.3.9.md',
@@ -155,7 +165,7 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.3.9',
+  version: '0.4.0',
   updated: '2026-12-03',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
@@ -374,7 +384,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.3.9</span>
+      <span id="foot-version">DocLite 0.4.0</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -383,7 +393,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.3.9" target="_blank" rel="noopener">v0.3.9</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.0" target="_blank" rel="noopener">v0.4.0</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>
