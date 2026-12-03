@@ -2,7 +2,7 @@
 
 A lightweight, focused, Word-style Markdown desktop editor. Built with Electron + React + TypeScript + ProseMirror for editing, reading, formatting, diagramming and exporting local Markdown files.
 
-Current version: `0.4.1` (2026-12-03)
+Current version: `0.4.2` (2026-12-03)
 
 [中文](README.md) | **English** · [Documentation Center](docs/index.html)
 
@@ -10,12 +10,13 @@ Current version: `0.4.1` (2026-12-03)
 
 - **Multi-file tabs**: a WPS-style tab strip supports one-click new, open, switch, close and overflow scrolling. Tabs show unsaved markers, keep their own undo history and cursor position, and cycle with `Ctrl+Tab`.
 - **Four views**: rendered, source, side-by-side and reading; pagination, page setup, zoom and print preview are supported.
-- **Word-style ribbon**: Home / Insert / View / Help tabs. Right-click the ribbon to configure button labels, group labels, centering, auto-hide, pinning, layout mode and group order.
+- **Word-style ribbon**: Home / Insert / View / Help plus a contextual **Table tools** tab that appears while the cursor is in a table. Right-click the ribbon to configure button labels, group labels, centering, auto-hide, pinning, layout mode and group order.
 - **Editable page cards**: rendered view shows A4/A5/Letter page-card backgrounds consistent with reading view; each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side.
 - **Non-compare split**: rendered, source and reading views split vertically or horizontally, showing two positions in the same file with independent scrolling. The right pane is a read-only mirror with pinned headers and a draggable divider.
 - **Multi-file compare**: in compare mode the right pane can pin any other tab — source on the left, rendered document on the right. Scroll sync is available only here, with its own remembered ratio.
 - **Eye-care mode**: only the workspace and paper background change; foreground colors for text, tables, code blocks, links and diagrams stay unchanged.
-- **Table menu**: create with an 8×10 grid or custom 1–50 rows/columns; the contextual toolbar inserts rows above/below and columns left/right, deletes rows/columns, aligns columns, sorts by column, selects row/column/table; Grid, Three-line, Striped and Compact styles plus table width and horizontal placement persist in Markdown metadata.\n- **In-place formula and Mermaid editing**: click a formula or diagram in rendered view to open a syntax editor with live preview on the right; syntax errors show a red “Click to fix” marker and recover automatically after correction.
+- **Table tools tab**: a WPS-style contextual tab appears when the cursor enters a table, grouped into Table, Rows & columns, Alignment, Data, Select and Table styles; it hides and restores the previous tab when the cursor leaves. Create with an 8×10 grid or custom 1–50 rows/columns; insert rows above/below and columns left/right, delete rows/columns, align columns, sort by column, select row/column/table; Grid, Three-line, Striped and Compact styles plus table width and horizontal placement persist in Markdown metadata.
+- **In-place formula and Mermaid editing**: click a formula or diagram in rendered view to open a syntax editor with live preview on the right; syntax errors show a red “Click to fix” marker and recover automatically after correction.
 - **Bilingual UI**: follows the system language by default — Simplified Chinese for Greater China (Chinese system language, or region CN/HK/MO/TW), English elsewhere. Switch manually from the right side of the Help tab; the choice is remembered and can be reset to “Follow system”.
 - **Find and replace**: works in rendered, source, side-by-side and reading views; case-sensitive, whole-word, previous/next, replace and replace-all.
 - **Multiple paste modes**: keep formatting, plain text, Markdown, or image.
@@ -69,7 +70,9 @@ The [Documentation Center](docs/index.html) detects the system language, lets yo
 
 > GitHub renders Markdown but does not execute HTML; open `docs/index.html` locally for automatic language selection.
 
-- [P5 0.4.1 table menu](docs/en/P5-table-menu-0.4.1.md)\n- [P4 0.4.0 multi-file tabs and split view](docs/en/P4-tabs-and-split-0.4.0.md)
+- [P5 0.4.2 table tools tab](docs/en/P5-table-tools-tab-0.4.2.md)
+- [P5 0.4.1 table menu](docs/en/P5-table-menu-0.4.1.md)
+- [P4 0.4.0 multi-file tabs and split view](docs/en/P4-tabs-and-split-0.4.0.md)
 - [P3 0.3.9 margin guides and smaller builds](docs/en/P3-pagination-and-size-0.3.9.md)
 - [P3 0.3.8 system language support](docs/en/P3-system-language-0.3.8.md)
 - [P3 0.3.7 experience improvements](docs/en/P3-experience-0.3.7.md)

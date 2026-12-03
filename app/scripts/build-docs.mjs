@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p5-042',
+    group: 'current',
+    zh: 'P5-表格工具标签-0.4.2.md',
+    en: 'en/P5-table-tools-tab-0.4.2.md',
+    zhTitle: 'P5 表格工具标签 · 0.4.2',
+    enTitle: 'P5 Table Tools Tab · 0.4.2',
+    zhDesc: '把浮动表格工具条改为 WPS 风格上下文标签，进入表格自动出现，离开恢复原标签。',
+    enDesc: 'Floating table toolbar becomes a WPS-style contextual tab that follows the cursor in and out of tables.',
+  },
+  {
     id: 'p5-041',
     group: 'current',
     zh: 'P5-表格菜单-0.4.1.md',
@@ -175,7 +185,7 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.4.1',
+  version: '0.4.2',
   updated: '2026-12-03',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
@@ -394,7 +404,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.4.1</span>
+      <span id="foot-version">DocLite 0.4.2</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -403,7 +413,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.1" target="_blank" rel="noopener">v0.4.1</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.2" target="_blank" rel="noopener">v0.4.2</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>

@@ -46,6 +46,7 @@ import {
   Subscript,
   Sun,
   Superscript,
+  Table2,
   Undo2,
   Workflow,
   Download,
@@ -90,9 +91,10 @@ import { FindBar } from './FindBar';
 import { SourceEditor, SourceFontPicker } from './SourceEditor';
 import { DocumentTabs, type DocTabMeta } from './DocumentTabs';
 import { ReadOnlyPreview } from './ReadOnlyPreview';
-import { TableInsertMenu, TableToolbar } from './components/TableMenu';
+import { TableInsertMenu } from './components/TableMenu';
+import { TableRibbon } from './components/TableRibbon';
 import { TablePropertiesDialog } from './components/TablePropertiesDialog';
-import type { TableAttrs, TableStyle } from './editor/tableStyle';
+import type { TableAttrs } from './editor/tableStyle';
 import { readSourceFont, SOURCE_FONT_KEY, type SourceFontKey } from './sourceHighlight';
 import type { FileInfo } from './types';
 import appIcon from './assets/icon-ui.png';
@@ -190,6 +192,7 @@ type DialogState =
   | null;
 type ThemeMode = 'light' | 'dark' | 'system' | 'eye';
 type ViewMode = 'render' | 'source' | 'compare' | 'reading';
+type RibbonTab = 'home' | 'insert' | 'view' | 'table' | 'help';
 type SplitAxis = 'horizontal' | 'vertical';
 type ZoomKey = 'render' | 'source' | 'compareSource' | 'compareRender' | 'reading';
 let tabIdSeq = 0;
@@ -473,7 +476,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState('active');
-  const [appVersion, setAppVersion] = useState('0.4.1');
+  const [appVersion, setAppVersion] = useState('0.4.2');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -498,7 +501,7 @@ export default function App() {
   const [tableState, setTableState] = useState<cmd.TableState | null>(null);
   const [tablePropsOpen, setTablePropsOpen] = useState(false);
   const [heading, setHeading] = useState(0);
-  const [tab, setTab] = useState<'home' | 'insert' | 'view' | 'help'>('home');
+  const [tab, setTab] = useState<RibbonTab>('home');
   const [fileMenu, setFileMenu] = useState(false);
   const [ribbonCollapsed, setRibbonCollapsed] = useState(() => localStorage.getItem(RIBBON_KEY) === '1');
   const [ribbonView, setRibbonView] = useState<RibbonView>(readRibbonView);
@@ -533,6 +536,8 @@ export default function App() {
   const [findReplaceOpen, setFindReplaceOpen] = useState(false);
   const [findCompareSide, setFindCompareSide] = useState<'source' | 'render'>('source');
   const ribbonRef = useRef<HTMLDivElement | null>(null);
+  const wasInTableRef = useRef(false);
+  const tabBeforeTableRef = useRef<RibbonTab>('home');
   const workspaceRef = useRef<HTMLElement | null>(null);
   const syntaxPanelRef = useRef<HTMLDivElement | null>(null);
   const syntaxPreviewRef = useRef<HTMLDivElement | null>(null);
@@ -1004,8 +1009,9 @@ export default function App() {
     secondaryScrollRef.current.scrollLeft = 0;
   }, [compareTargetId, viewMode]);
 
-  const selectTab = (next: 'home' | 'insert' | 'view' | 'help') => {
+  const selectTab = (next: RibbonTab) => {
     setTab(next);
+    if (next !== 'table') tabBeforeTableRef.current = next;
     setFileMenu(false);
     setLanguageMenu(false);
     if (ribbonCollapsed) setRibbonCollapsed(false);
@@ -1014,6 +1020,20 @@ export default function App() {
   const patchRibbonView = (patch: Partial<RibbonView>) => {
     setRibbonView((current) => ({ ...current, ...patch }));
   };
+
+  useEffect(() => {
+    const inTable = Boolean(tableState) && viewMode === 'render';
+    if (inTable === wasInTableRef.current) return;
+    wasInTableRef.current = inTable;
+    if (inTable) {
+      setTab((current) => {
+        if (current !== 'table') tabBeforeTableRef.current = current;
+        return 'table';
+      });
+    } else {
+      setTab((current) => (current === 'table' ? tabBeforeTableRef.current : current));
+    }
+  }, [tableState, viewMode]);
 
   const cancelAutoHide = () => {
     if (autoHideTimerRef.current) {
@@ -1900,6 +1920,17 @@ export default function App() {
           <button className={`tab ${tab === 'view' ? 'active' : ''}`} onClick={() => selectTab('view')} onDoubleClick={() => setRibbonCollapsed(true)}>
             {t('视图')}
           </button>
+          {tableState && viewMode === 'render' ? (
+            <button
+              className={`tab table-tools-tab ${tab === 'table' ? 'active' : ''}`}
+              onClick={() => selectTab('table')}
+              onDoubleClick={() => setRibbonCollapsed(true)}
+              title={t('光标位于表格中时显示表格工具', 'Table tools appear when the cursor is inside a table')}
+            >
+              <Table2 size={13} strokeWidth={1.8} />
+              {t('表格工具')}
+            </button>
+          ) : null}
           <button className={`tab ${tab === 'help' ? 'active' : ''}`} onClick={() => selectTab('help')} onDoubleClick={() => setRibbonCollapsed(true)}>
             {t('帮助')}
           </button>
@@ -2156,6 +2187,24 @@ export default function App() {
                 <ToolButton icon={ZoomIn} label={t('放大')} onClick={() => changeZoom(10)} />
               </Group>
             </>
+          ) : tab === 'table' && tableState ? (
+            <TableRibbon
+              state={tableState}
+              language={language}
+              t={t}
+              onAddRowAbove={() => withView(cmd.addRowAbove)}
+              onAddRowBelow={() => withView(cmd.addRowBelow)}
+              onAddColumnLeft={() => withView(cmd.addColumnLeft)}
+              onAddColumnRight={() => withView(cmd.addColumnRight)}
+              onDeleteRow={() => withView(cmd.removeRow)}
+              onDeleteColumn={() => withView(cmd.removeColumn)}
+              onDeleteTable={() => withView(cmd.removeTable)}
+              onAlignColumn={(align) => withView((view) => cmd.setTableColumnAlign(view, align))}
+              onSort={(direction) => withView((view) => cmd.sortTableByColumn(view, direction))}
+              onSelect={(kind) => withView((view) => cmd.selectTable(view, kind))}
+              onStyle={(style) => withView((view) => cmd.setTableAttrs(view, { tableStyle: style }))}
+              onOpenProperties={() => setTablePropsOpen(true)}
+            />
           ) : (
             <>
               <Group label={t('帮助')} {...groupProps('帮助')}>
@@ -2298,26 +2347,6 @@ export default function App() {
           </div>
           <div className="ribbon-menu-note">{t('右键功能区可再次打开设置会自动保存', 'Right-click the ribbon to reopen this menu. Settings are saved automatically.')}</div>
         </div>
-      ) : null}
-
-      {tableState && viewMode === 'render' ? (
-        <TableToolbar
-          state={tableState}
-          language={language}
-          t={t}
-          onAddRowAbove={() => withView(cmd.addRowAbove)}
-          onAddRowBelow={() => withView(cmd.addRowBelow)}
-          onAddColumnLeft={() => withView(cmd.addColumnLeft)}
-          onAddColumnRight={() => withView(cmd.addColumnRight)}
-          onDeleteRow={() => withView(cmd.removeRow)}
-          onDeleteColumn={() => withView(cmd.removeColumn)}
-          onDeleteTable={() => withView(cmd.removeTable)}
-          onAlignColumn={(align) => withView((view) => cmd.setTableColumnAlign(view, align))}
-          onSort={(direction) => withView((view) => cmd.sortTableByColumn(view, direction))}
-          onSelect={(kind) => withView((view) => cmd.selectTable(view, kind))}
-          onStyle={(style) => withView((view) => cmd.setTableAttrs(view, { tableStyle: style }))}
-          onOpenProperties={() => setTablePropsOpen(true)}
-        />
       ) : null}
 
       <main
