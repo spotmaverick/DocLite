@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p5-041',
+    group: 'current',
+    zh: 'P5-表格菜单-0.4.1.md',
+    en: 'en/P5-table-menu-0.4.1.md',
+    zhTitle: 'P5 表格菜单 · 0.4.1',
+    enTitle: 'P5 Table Menu · 0.4.1',
+    zhDesc: '表格网格创建、行列编辑、选择、排序、四种样式、宽度与水平位置属性。',
+    enDesc: 'Grid-based table creation, row/column editing, selection, sorting, four styles, width and placement properties.',
+  },
+  {
     id: 'p4-040',
     group: 'current',
     zh: 'P4-多文件页签与独立分屏-0.4.0.md',
@@ -165,7 +175,7 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.4.0',
+  version: '0.4.1',
   updated: '2026-12-03',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
@@ -384,7 +394,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.4.0</span>
+      <span id="foot-version">DocLite 0.4.1</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -393,7 +403,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.0" target="_blank" rel="noopener">v0.4.0</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.1" target="_blank" rel="noopener">v0.4.1</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>
@@ -641,3 +651,4 @@ const html = `<!doctype html>
 
 fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf8');
 console.log('docs/index.html written,', (Buffer.byteLength(html) / 1024).toFixed(1), 'KB');
+

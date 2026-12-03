@@ -3,6 +3,7 @@ import { safeHref, safeImageSrc } from './url';
 import { tableNodes } from 'prosemirror-tables';
 import katex from 'katex';
 import { formulaErrorCardHtml } from './syntaxTypes';
+import { normalizeTableAttrs, tableClasses } from './tableStyle';
 
 function renderMath(latex: string, displayMode: boolean): HTMLElement {
   const host = document.createElement(displayMode ? 'div' : 'span');
@@ -38,6 +39,44 @@ const tableNodeSpecs = tableNodes({
     }
   }
 });
+
+const baseTableSpec = tableNodeSpecs.table;
+tableNodeSpecs.table = {
+  ...baseTableSpec,
+  attrs: {
+    tableStyle: { default: 'grid' },
+    tableAlign: { default: 'left' },
+    tableWidth: { default: 'full' }
+  },
+  parseDOM: [
+    {
+      tag: 'table',
+      getAttrs(dom) {
+        const element = dom as HTMLElement;
+        const className = element.className || '';
+        const styleMatch = (name: string) => className.match(new RegExp(`table-${name}-([\\w-]+)`))?.[1];
+        return normalizeTableAttrs({
+          tableStyle: element.dataset.tableStyle || styleMatch('style'),
+          tableAlign: element.dataset.tableAlign || styleMatch('align'),
+          tableWidth: element.dataset.tableWidth || styleMatch('width')
+        });
+      }
+    }
+  ],
+  toDOM(node) {
+    const attrs = normalizeTableAttrs(node.attrs);
+    return [
+      'table',
+      {
+        class: tableClasses(attrs),
+        'data-table-style': attrs.tableStyle,
+        'data-table-align': attrs.tableAlign,
+        'data-table-width': attrs.tableWidth
+      },
+      ['tbody', 0]
+    ];
+  }
+};
 
 function textAlignToDOM(align: string | null) {
   return align && align !== 'left' ? { style: `text-align:${align}` } : {};

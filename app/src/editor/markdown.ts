@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it';
 import { Node as PMNode, Mark, Schema } from 'prosemirror-model';
 import { schema, blockMeta } from './schema';
 import { safeHref, safeImageSrc } from './url';
+import { normalizeTableAttrs, parseTableMetaComment, tableMetaComment } from './tableStyle';
 
 const md = new MarkdownIt({
   html: true,
@@ -306,10 +307,12 @@ export function parseMarkdown(source: string): ParsedMarkdown {
     appendTop(node, offset + ctx.startLine);
   };
 
-  let tableCtx: { rows: any[]; aligns: string[]; startLine: number } | null = null;
+  let tableCtx: { rows: any[]; aligns: string[]; startLine: number; attrs: Record<string, unknown>; metaLine: number | null } | null = null;
   let currentRow: { cells: PMNode[]; header: boolean } | null = null;
   let currentCell: { inline: PMNode[]; header: boolean; align: string } | null = null;
   let inTableHead = false;
+  let pendingTableAttrs: Record<string, unknown> | null = null;
+  let pendingTableLine: number | null = null;
 
   if (frontMatter) {
     const node = schema.nodes.front_matter.create({ raw: frontMatter.raw });
@@ -320,6 +323,12 @@ export function parseMarkdown(source: string): ParsedMarkdown {
   for (const token of md.parse(parseText, {}) as any[]) {
     const tokenLine = token.map ? token.map[0] : 0;
     const absLine = offset + tokenLine;
+    const tableFlow = token.type === 'html_block' || token.type.startsWith('table_') || token.type.startsWith('thead_') ||
+      token.type.startsWith('tbody_') || token.type.startsWith('tr_') || token.type.startsWith('th_') || token.type.startsWith('td_');
+    if (!tableFlow) {
+      pendingTableAttrs = null;
+      pendingTableLine = null;
+    }
 
     switch (token.type) {
       case 'paragraph_open':
@@ -396,6 +405,12 @@ export function parseMarkdown(source: string): ParsedMarkdown {
       }
       case 'html_block': {
         const content = (token.content || '').trim();
+        const tableAttrs = parseTableMetaComment(content);
+        if (tableAttrs) {
+          pendingTableAttrs = tableAttrs;
+          pendingTableLine = absLine;
+          break;
+        }
         const match = content.match(ALIGN_RE);
         if (match) {
           pendingAlign = match[1].toLowerCase();
@@ -406,7 +421,15 @@ export function parseMarkdown(source: string): ParsedMarkdown {
         break;
       }
       case 'table_open':
-        tableCtx = { rows: [], aligns: [], startLine: absLine };
+        tableCtx = {
+          rows: [],
+          aligns: [],
+          startLine: absLine,
+          attrs: pendingTableAttrs || {},
+          metaLine: pendingTableLine
+        };
+        pendingTableAttrs = null;
+        pendingTableLine = null;
         break;
       case 'thead_open':
         inTableHead = true;
@@ -457,10 +480,12 @@ export function parseMarkdown(source: string): ParsedMarkdown {
       }
       case 'table_close': {
         if (tableCtx && tableCtx.rows.length) {
-          const table = schema.nodes.table.create(null, tableCtx.rows);
-          appendTop(table, tableCtx.startLine);
+          const table = schema.nodes.table.create(normalizeTableAttrs(tableCtx.attrs), tableCtx.rows);
+          appendTop(table, tableCtx.metaLine !== null ? Math.min(tableCtx.startLine, tableCtx.metaLine) : tableCtx.startLine);
         }
         tableCtx = null;
+        pendingTableAttrs = null;
+        pendingTableLine = null;
         break;
       }
       default:
@@ -627,7 +652,10 @@ function serializeBlock(node: PMNode): string {
       const sep = aligns
         .map((align) => (align === 'center' ? ':---:' : align === 'right' ? '---:' : '---'))
         .join(' | ');
-      const lines = [renderRow(first), `| ${sep} |`];
+      const meta = tableMetaComment(node.attrs).trimEnd();
+      const lines = meta
+        ? [meta, '', renderRow(first), `| ${sep} |`]
+        : [renderRow(first), `| ${sep} |`];
       for (let i = 1; i < rows.length; i += 1) lines.push(renderRow(rows[i]));
       return `${lines.join('\n')}\n\n`;
     }

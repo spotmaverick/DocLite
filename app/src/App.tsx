@@ -46,7 +46,6 @@ import {
   Subscript,
   Sun,
   Superscript,
-  Table2,
   Undo2,
   Workflow,
   Download,
@@ -91,6 +90,9 @@ import { FindBar } from './FindBar';
 import { SourceEditor, SourceFontPicker } from './SourceEditor';
 import { DocumentTabs, type DocTabMeta } from './DocumentTabs';
 import { ReadOnlyPreview } from './ReadOnlyPreview';
+import { TableInsertMenu, TableToolbar } from './components/TableMenu';
+import { TablePropertiesDialog } from './components/TablePropertiesDialog';
+import type { TableAttrs, TableStyle } from './editor/tableStyle';
 import { readSourceFont, SOURCE_FONT_KEY, type SourceFontKey } from './sourceHighlight';
 import type { FileInfo } from './types';
 import appIcon from './assets/icon-ui.png';
@@ -107,7 +109,7 @@ const SAMPLE = `# 欢迎使用小文 Doc Lite
 - 标题：样式库切换 正文 / 标题 1–6
 - 列表：项目符号、编号，Tab 多级缩进
 - 对齐：左 / 居中 / 右 / 两端
-- 表格：插入 3×3，光标在表格内会出现“表格工具”
+- 表格：插入菜单中选择行列与样式，光标在表格内会出现“表格工具”
 - 上下标：选中文字后点“上标 / 下标”，或直接输入 x^2^、H~2~O
 - 公式：支持行内 $E = mc^2$，也支持独立成行的公式块
 - 绘图：插入 Mermaid 代码块，渲染模式会直接显示图形
@@ -471,7 +473,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState('active');
-  const [appVersion, setAppVersion] = useState('0.4.0');
+  const [appVersion, setAppVersion] = useState('0.4.1');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -493,7 +495,8 @@ export default function App() {
   const [compareZoomSide, setCompareZoomSide] = useState<'source' | 'render'>('render');
   const [stats, setStats] = useState({ words: 0, chars: 0 });
   const [alignment, setAlignment] = useState('left');
-  const [tableActive, setTableActive] = useState(false);
+  const [tableState, setTableState] = useState<cmd.TableState | null>(null);
+  const [tablePropsOpen, setTablePropsOpen] = useState(false);
   const [heading, setHeading] = useState(0);
   const [tab, setTab] = useState<'home' | 'insert' | 'view' | 'help'>('home');
   const [fileMenu, setFileMenu] = useState(false);
@@ -772,7 +775,7 @@ export default function App() {
     const computed = wordStats(text);
     setStats(computed);
     setAlignment(cmd.currentAlign(view));
-    setTableActive(cmd.inTable(view));
+    setTableState(cmd.getTableState(view));
     setHeading(headingLevel(view));
     setTick((value) => value + 1);
   }, []);
@@ -1532,7 +1535,6 @@ export default function App() {
     return state.doc.rangeHasMark(from, to, type);
   };
 
-  const inTable = tableActive;
 
   const applyAlign = (value: 'left' | 'center' | 'right' | 'justify') => {
     withView((view) => cmd.setTextAlign(view, value));
@@ -2050,7 +2052,11 @@ export default function App() {
               <Group label={t('插入')} {...groupProps('插入')}>
                 <ToolButton icon={Link2} label={t('链接')} onClick={() => setDialog({ type: 'link' })} />
                 <ToolButton icon={ImageIcon} label={t('图片')} onClick={() => setDialog({ type: 'image' })} />
-                <ToolButton icon={Table2} label={t('表格')} onClick={() => withView((view) => cmd.insertTable(view, 3, 3))} />
+                <TableInsertMenu
+                  language={language}
+                  t={t}
+                  onInsert={(rows, cols, style) => withView((view) => cmd.insertTable(view, rows, cols, style))}
+                />
                 <ToolButton icon={Workflow} label="Mermaid" onClick={() => setDialog({ type: 'mermaid' })} />
                 <ToolButton icon={Sigma} label={t('公式')} onClick={() => setDialog({ type: 'math' })} />
                 <ToolButton icon={SquareCode} label={t('代码块')} onClick={() => withView(cmd.setCodeBlock)} />
@@ -2294,20 +2300,24 @@ export default function App() {
         </div>
       ) : null}
 
-      {inTable && viewMode === 'render' ? (
-        <div className="table-bar">
-          <span className="table-bar-title">{t('表格工具')}</span>
-          <button onClick={() => withView(cmd.addRow)}>{t('插入行')}</button>
-          <button onClick={() => withView(cmd.addColumn)}>{t('插入列')}</button>
-          <button onClick={() => withView(cmd.removeRow)}>{t('删除行')}</button>
-          <button onClick={() => withView(cmd.removeColumn)}>{t('删除列')}</button>
-          <span className="group-sep" />
-          <button onClick={() => withView((view) => cmd.setTableColumnAlign(view, 'left'))}>{t('列左对齐')}</button>
-          <button onClick={() => withView((view) => cmd.setTableColumnAlign(view, 'center'))}>{t('列居中')}</button>
-          <button onClick={() => withView((view) => cmd.setTableColumnAlign(view, 'right'))}>{t('列右对齐')}</button>
-          <span className="group-sep" />
-          <button className="danger" onClick={() => withView(cmd.removeTable)}>{t('删除表格')}</button>
-        </div>
+      {tableState && viewMode === 'render' ? (
+        <TableToolbar
+          state={tableState}
+          language={language}
+          t={t}
+          onAddRowAbove={() => withView(cmd.addRowAbove)}
+          onAddRowBelow={() => withView(cmd.addRowBelow)}
+          onAddColumnLeft={() => withView(cmd.addColumnLeft)}
+          onAddColumnRight={() => withView(cmd.addColumnRight)}
+          onDeleteRow={() => withView(cmd.removeRow)}
+          onDeleteColumn={() => withView(cmd.removeColumn)}
+          onDeleteTable={() => withView(cmd.removeTable)}
+          onAlignColumn={(align) => withView((view) => cmd.setTableColumnAlign(view, align))}
+          onSort={(direction) => withView((view) => cmd.sortTableByColumn(view, direction))}
+          onSelect={(kind) => withView((view) => cmd.selectTable(view, kind))}
+          onStyle={(style) => withView((view) => cmd.setTableAttrs(view, { tableStyle: style }))}
+          onOpenProperties={() => setTablePropsOpen(true)}
+        />
       ) : null}
 
       <main
@@ -2917,6 +2927,19 @@ export default function App() {
         </div>
       ) : null}
 
+      {tablePropsOpen && tableState ? (
+        <TablePropertiesDialog
+          attrs={tableState}
+          language={language}
+          t={t}
+          onClose={() => setTablePropsOpen(false)}
+          onApply={(attrs: TableAttrs) => {
+            withView((view) => cmd.setTableAttrs(view, attrs));
+            setTablePropsOpen(false);
+          }}
+        />
+      ) : null}
+
       {printOpen ? (
         <div className="print-overlay" ref={printRef} role="dialog" aria-modal="true" aria-label={t('打印预览标题')}>
           <div className="print-toolbar">
@@ -2946,3 +2969,4 @@ export default function App() {
     </div>
   );
 }
+
