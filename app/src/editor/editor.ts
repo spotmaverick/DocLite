@@ -231,22 +231,23 @@ export interface EditorHandle {
   focus(): void;
 }
 
-export function mountEditor(
+export interface EditorMountOptions {
+  getPasteMode?: () => PasteMode;
+  onOpenSyntaxEditor?: (request: SyntaxEditRequest) => void;
+}
+
+function createEditorView(
   element: HTMLElement,
-  initialDoc: PMNode,
+  initialState: EditorState,
   dispatchTransaction: (state: EditorState) => void,
-  options: {
-    getPasteMode?: () => PasteMode;
-    onOpenSyntaxEditor?: (request: SyntaxEditRequest) => void;
-  } = {}
-): EditorHandle {
-  let state = createEditorState(initialDoc);
-  const view = new EditorView(element, {
-    state,
+  options: EditorMountOptions
+): EditorView {
+  let view: EditorView;
+  view = new EditorView(element, {
+    state: initialState,
     dispatchTransaction(tr) {
       const next = view.state.apply(tr);
       view.updateState(next);
-      state = next;
       dispatchTransaction(next);
     },
     handlePaste(_view, event, slice) {
@@ -295,12 +296,45 @@ export function mountEditor(
       spellcheck: 'false'
     }
   });
+  return view;
+}
+
+export function mountEditor(
+  element: HTMLElement,
+  initialDoc: PMNode,
+  dispatchTransaction: (state: EditorState) => void,
+  options: EditorMountOptions = {}
+): EditorHandle {
+  let state = createEditorState(initialDoc);
+  const view = createEditorView(
+    element,
+    state,
+    (next) => {
+      state = next;
+      dispatchTransaction(next);
+    },
+    options
+  );
 
   return {
     view,
-    getDoc: () => state.doc,
+    getDoc: () => view.state.doc,
     focus: () => view.focus()
   };
+}
+
+/**
+ * Mount another view on an existing editor state. Both views stay editable and
+ * share one document/selection/history state; callers must push every new state
+ * into the other view with `view.updateState(nextState)`.
+ */
+export function mountEditorAtState(
+  element: HTMLElement,
+  state: EditorState,
+  dispatchTransaction: (state: EditorState) => void,
+  options: EditorMountOptions = {}
+): EditorView {
+  return createEditorView(element, state, dispatchTransaction, options);
 }
 
 export function resetEditor(view: EditorView, doc: PMNode) {

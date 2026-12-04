@@ -2,7 +2,7 @@
 
 A lightweight, focused, Word-style Markdown desktop editor. Built with Electron + React + TypeScript + ProseMirror for editing, reading, formatting, diagramming and exporting local Markdown files.
 
-Current version: `0.4.3` (2026-12-03)
+Current version: `0.4.4` (2026-12-04)
 
 [中文](README.md) | **English** · [Documentation Center](docs/index.html)
 
@@ -11,13 +11,13 @@ Current version: `0.4.3` (2026-12-03)
 - **Multi-file tabs**: a WPS-style tab strip supports one-click new, open, switch, close and overflow scrolling. Tabs show unsaved markers, keep their own undo history and cursor position, and cycle with `Ctrl+Tab`.
 - **Four views**: rendered, source, side-by-side and reading; pagination, page setup, zoom and print preview are supported.
 - **Word-style ribbon**: a WPS-style three-line **File** entry, Home / Insert / View / Help plus a contextual **Table tools** tab that appears while the cursor is in a table. Right-click the ribbon to configure button labels, group labels, centering, auto-hide, pinning, layout mode and group order.
-- **Editable page cards**: rendered view shows A4/A5/Letter page-card backgrounds consistent with reading view; each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side.
-- **Non-compare split**: rendered, source and reading views split vertically or horizontally, showing two positions in the same file with independent scrolling. The right pane is a read-only mirror with pinned headers and a draggable divider.
+- **Editable page cards**: rendered view shows A4/A5/Letter page-card backgrounds consistent with reading view; each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side and drawing a 3px page-boundary rule through the strip.
+- **Same-file dual editing**: rendered, source and reading views split vertically or horizontally, showing two positions in the same file with independent scrolling. In rendered and source splits both panes are editable and share the document, selection and undo history; reading splits stay read-only.
 - **Multi-file compare**: in compare mode the right pane can pin any other tab — source on the left, rendered document on the right. Scroll sync is available only here, with its own remembered ratio.
-- **Eye-care mode**: only the workspace and paper background change; foreground colors for text, tables, code blocks, links and diagrams stay unchanged.
+- **Eye-care and dark modes**: eye-care changes only the workspace and paper background while foreground colors stay unchanged. Dark mode also switches the workspace, paper, menus and every scrollbar to dark.
 - **Table tools tab**: a WPS-style contextual tab appears when the cursor enters a table, grouped into Table, Rows & columns, Alignment, Data, Select and Table styles; it hides and restores the previous tab when the cursor leaves. Create with an 8×10 grid or custom 1–50 rows/columns; insert rows above/below and columns left/right, delete rows/columns, align columns, sort by column, select row/column/table; Grid, Three-line, Striped and Compact styles plus table width and horizontal placement persist in Markdown metadata.
 - **In-place formula and Mermaid editing**: click a formula or diagram in rendered view to open a syntax editor with live preview on the right; syntax errors show a red “Click to fix” marker and recover automatically after correction.
-- **Bilingual UI**: follows the system language by default — Simplified Chinese for Greater China (Chinese system language, or region CN/HK/MO/TW), English elsewhere. The trigger always reads **Language/语言**; the menu offers 中文, English and Follow system, and the choice is remembered.
+- **Bilingual UI**: follows the system language by default — Simplified Chinese for Greater China (Chinese system language, or region CN/HK/MO/TW), English elsewhere. In Chinese UI, or when Follow system resolves to Chinese, the trigger reads **Languange**; in English UI it reads **语言**. The menu offers 中文, English and Follow system, and the choice is remembered.
 - **Find and replace**: works in rendered, source, side-by-side and reading views; case-sensitive, whole-word, previous/next, replace and replace-all.
 - **Multiple paste modes**: keep formatting, plain text, Markdown, or image.
 - **Markdown enhancements**: Mermaid 11.12.0 diagrams, KaTeX formulas, superscript/subscript, tables, lists, blockquotes and fenced code blocks.
@@ -70,6 +70,7 @@ The [Documentation Center](docs/index.html) detects the system language, lets yo
 
 > GitHub renders Markdown but does not execute HTML; open `docs/index.html` locally for automatic language selection.
 
+- [P7 0.4.4 dual-pane editing and interaction fixes](docs/en/P7-dual-pane-editing-0.4.4.md)
 - [P6 0.4.3 UI consistency and HTML export](docs/en/P6-ui-consistency-0.4.3.md)
 - [P5 0.4.2 table tools tab](docs/en/P5-table-tools-tab-0.4.2.md)
 - [P5 0.4.1 table menu](docs/en/P5-table-menu-0.4.1.md)

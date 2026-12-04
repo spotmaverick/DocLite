@@ -15,6 +15,7 @@
   --quote-bg: #fafbfc;
   --table-head: #f1f4f9;
   --warning: #b45309;
+  --page-break: #7b8492;
   --shadow: 0 2px 14px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
 }
 
@@ -35,6 +36,7 @@
   --quote-bg: #252a31;
   --table-head: #313843;
   --warning: #f0b36b;
+  --page-break: #a6afbc;
   --shadow: 0 2px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 
@@ -59,6 +61,40 @@
   --table-head: #f1f4f9;
   --warning: #b45309;
   --shadow: 0 2px 14px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+html:has(body[data-theme='dark']) {
+  color-scheme: dark;
+}
+
+/* Keep every native scrollbar dark in dark mode: workspace, source editors,
+   split panes, dialogs, menus and the table tools panel. */
+body[data-theme='dark'] {
+  color-scheme: dark;
+  scrollbar-color: #5f6a78 #23272d;
+}
+
+body[data-theme='dark'] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+body[data-theme='dark'] ::-webkit-scrollbar-track {
+  background: #23272d;
+}
+
+body[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: #5f6a78;
+  border: 2px solid #23272d;
+  border-radius: 8px;
+}
+
+body[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: #788392;
+}
+
+body[data-theme='dark'] ::-webkit-scrollbar-corner {
+  background: #23272d;
 }
 
 * {
@@ -2031,6 +2067,22 @@ html[lang='en'] .table-ribbon-style span {
   outline-offset: -1px;
 }
 
+/* When the inter-page gap is hidden, a strong rule keeps the page boundary
+   legible without restoring the blank band. */
+.render-pages.gap-hidden .render-page-gap::after,
+.page-stack.gap-hidden .page-stack-gap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+  background: var(--page-break);
+  pointer-events: none;
+}
+
 .render-paged-paper {
   position: relative;
   background: transparent !important;
@@ -3392,6 +3444,25 @@ sub {
 
 .split-scroll.paged {
   display: block;
+}
+
+/* Same-file render split: the right pane is a second editable view, not a
+   read-only preview. Its paper follows the same zoom and page geometry. */
+.secondary-editor-scroll {
+  padding: 18px 18px 52px;
+}
+
+.secondary-editor-scroll.paged {
+  display: block;
+}
+
+.workspace.has-split .secondary-editor-scroll .editor-paper {
+  margin: 0 auto;
+}
+
+.secondary-editor-paper .editor-host {
+  position: relative;
+  z-index: 2;
 }
 
 .split-mirror-paper {

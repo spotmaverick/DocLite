@@ -59,7 +59,7 @@ import {
 } from 'lucide-react';
 import { schema } from './editor/schema';
 import { parseMarkdown, serializeDoc } from './editor/markdown';
-import { mountEditor, createEditorState, resetEditor, type PasteMode } from './editor/editor';
+import { mountEditor, mountEditorAtState, createEditorState, resetEditor, type PasteMode } from './editor/editor';
 import * as cmd from './editor/commands';
 import { hydrateMermaid, resetMermaidCache } from './editor/mermaid';
 import { buildHtmlExport, cleanExportHtml, plainTextFromHtml } from './editor/exporters';
@@ -483,7 +483,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState('active');
-  const [appVersion, setAppVersion] = useState('0.4.3');
+  const [appVersion, setAppVersion] = useState('0.4.4');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -552,6 +552,10 @@ export default function App() {
   const languageMenuRef = useRef<HTMLDivElement | null>(null);
   const printRef = useRef<HTMLDivElement | null>(null);
   const renderPaperRef = useRef<HTMLDivElement | null>(null);
+  const secondaryPaperRef = useRef<HTMLDivElement | null>(null);
+  const secondaryHostRef = useRef<HTMLDivElement | null>(null);
+  const secondaryViewRef = useRef<EditorView | null>(null);
+  const activePaneRef = useRef<'primary' | 'secondary'>('primary');
   const printReadyRef = useRef<Promise<void>>(Promise.resolve());
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const mirrorSourceRef = useRef<HTMLTextAreaElement>(null);
@@ -792,10 +796,8 @@ export default function App() {
     setTick((value) => value + 1);
   }, []);
 
-  useEffect(() => {
-    if (!hostRef.current || viewRef.current) return;
-    const initial = initialRef.current!;
-    const handle = mountEditor(hostRef.current, initial.doc, (state) => {
+  const applyEditorState = useCallback(
+    (state: EditorState) => {
       const changed = !lastDocRef.current || !state.doc.eq(lastDocRef.current);
       lastDocRef.current = state.doc;
       if (changed) {
@@ -815,7 +817,24 @@ export default function App() {
         }
       }
       refresh();
-    }, { getPasteMode: () => pasteModeRef.current, onOpenSyntaxEditor: openSyntaxEditor });
+    },
+    [getActiveTab, refresh, syncTabMeta]
+  );
+
+  useEffect(() => {
+    if (!hostRef.current || viewRef.current) return;
+    const initial = initialRef.current!;
+    const handle = mountEditor(
+      hostRef.current,
+      initial.doc,
+      (state) => {
+        if (secondaryViewRef.current && secondaryViewRef.current.state !== state) {
+          secondaryViewRef.current.updateState(state);
+        }
+        applyEditorState(state);
+      },
+      { getPasteMode: () => pasteModeRef.current, onOpenSyntaxEditor: openSyntaxEditor }
+    );
     viewRef.current = handle.view;
     lastDocRef.current = handle.view.state.doc;
 
@@ -855,7 +874,41 @@ export default function App() {
       handle.view.destroy();
       viewRef.current = null;
     };
-  }, [getActiveTab, openSyntaxEditor, refresh, syncTabMeta]);
+  }, [applyEditorState, getActiveTab, openSyntaxEditor, refresh, syncTabMeta]);
+
+  useEffect(() => {
+    if (!splitVisible || viewMode !== 'render') return;
+    const host = secondaryHostRef.current;
+    const primary = viewRef.current;
+    if (!host || !primary) return;
+
+    const view = mountEditorAtState(
+      host,
+      primary.state,
+      (state) => {
+        const main = viewRef.current;
+        if (main && main.state !== state) main.updateState(state);
+        applyEditorState(state);
+      },
+      { getPasteMode: () => pasteModeRef.current, onOpenSyntaxEditor: openSyntaxEditor }
+    );
+    secondaryViewRef.current = view;
+    setTick((value) => value + 1);
+
+    return () => {
+      view.destroy();
+      if (secondaryViewRef.current === view) secondaryViewRef.current = null;
+      if (activePaneRef.current === 'secondary') activePaneRef.current = 'primary';
+    };
+  }, [applyEditorState, openSyntaxEditor, splitVisible, viewMode]);
+
+  const resetActiveEditor = useCallback((doc: PMNode) => {
+    const view = viewRef.current;
+    if (!view) return;
+    resetEditor(view, doc);
+    secondaryViewRef.current?.updateState(view.state);
+    lastDocRef.current = view.state.doc;
+  }, []);
 
   const effectiveTheme: 'light' | 'dark' | 'eye' =
     themeMode === 'system' ? (systemDark ? 'dark' : 'light') : themeMode;
@@ -1148,6 +1201,7 @@ export default function App() {
     (tab: DocTab) => {
       const view = viewRef.current;
       if (view) view.updateState(tab.state);
+      secondaryViewRef.current?.updateState(tab.state);
       activeTabIdRef.current = tab.id;
       setActiveTabId(tab.id);
       originalRef.current = tab.originalText;
@@ -1167,8 +1221,11 @@ export default function App() {
 
   const focusActiveEditor = useCallback(() => {
     requestAnimationFrame(() => {
-      if (viewMode === 'source' || viewMode === 'compare') sourceRef.current?.focus();
-      else if (viewMode === 'render') viewRef.current?.focus();
+      if (viewMode === 'render') {
+        const secondary = secondaryViewRef.current;
+        if (activePaneRef.current === 'secondary' && secondary) secondary.focus();
+        else viewRef.current?.focus();
+      } else if (viewMode === 'source' || viewMode === 'compare') sourceRef.current?.focus();
     });
   }, [viewMode]);
 
@@ -1542,7 +1599,10 @@ export default function App() {
   }, [dialog, aboutOpen, pageSetupOpen, printOpen]);
 
   const withView = (action: (view: EditorView) => void) => {
-    const view = viewRef.current;
+    const view =
+      viewMode === 'render' && activePaneRef.current === 'secondary' && secondaryViewRef.current
+        ? secondaryViewRef.current
+        : viewRef.current;
     if (!view) return;
     action(view);
     view.focus();
@@ -1587,8 +1647,7 @@ export default function App() {
       const current = serializeDoc(view.state.doc, originalRef.current);
       if (current !== sourceText) {
         const parsed = parseMarkdown(sourceText);
-        resetEditor(view, parsed.doc);
-        lastDocRef.current = view.state.doc;
+        resetActiveEditor(parsed.doc);
         originalRef.current = parsed.text;
         const html = docToHtml(parsed.doc);
         setPreviewHtml(html);
@@ -1612,16 +1671,12 @@ export default function App() {
     setSourceText(value);
     const parsed = parseMarkdown(value);
     originalRef.current = parsed.text;
-    const view = viewRef.current;
-    if (view) {
-      resetEditor(view, parsed.doc);
-      lastDocRef.current = view.state.doc;
-    }
+    resetActiveEditor(parsed.doc);
     const html = docToHtml(parsed.doc);
     setPreviewHtml(html);
     const tab = getActiveTab();
     if (tab) {
-      tab.state = view?.state || tab.state;
+      tab.state = viewRef.current?.state || tab.state;
       tab.originalText = parsed.text;
       tab.sourceText = value;
       tab.previewHtml = html;
@@ -1958,7 +2013,7 @@ export default function App() {
               title={t('界面语言', 'Language')}
               onClick={() => { setFileMenu(false); setLanguageMenu((value) => !value); }}
             >
-              Language/语言
+              {language === 'en' ? '语言' : 'Languange'}
               <ChevronDown size={12} />
             </button>
             {languageMenu ? (
@@ -2380,7 +2435,9 @@ export default function App() {
                 {viewMode === 'render' ? <FileText size={14} /> : <Eye size={14} />}
                 {activeTab ? tabTitle(activeTab) : t('当前文档')}
               </span>
-              <span className="pane-meta">{t('左侧 · 当前文档')}</span>
+              <span className="pane-meta">
+                {viewMode === 'render' ? t('左侧 · 可编辑') : t('左侧 · 当前文档')}
+              </span>
             </div>
           ) : null}
           {viewMode === 'compare' ? (
@@ -2421,7 +2478,7 @@ export default function App() {
                   <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} />
                   <span className="pane-meta">
                     {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')} ·{' '}
-                    {splitVisible ? t('右侧只读镜像') : t('直接编辑将同步渲染')}
+                    {splitVisible ? t('右侧可编辑 · 独立滚动') : t('直接编辑将同步渲染')}
                     {pagination ? ` · ${pageSetupLabel(pageSetup, language)} · ${t('约')} ${sourcePageStats(sourceText, 13 * zooms.source / 100, pageInfo.contentHeightPx).pages} ${t('页')}` : ''}
                   </span>
                   <span className="pane-zoom">
@@ -2485,7 +2542,7 @@ export default function App() {
               revision={tick}
               language={language}
             />
-            <div ref={hostRef} className="editor-host" />
+            <div ref={hostRef} className="editor-host" onFocusCapture={() => { activePaneRef.current = 'primary'; }} />
           </div>
         </div>
 
@@ -2562,14 +2619,14 @@ export default function App() {
               <section className={`secondary-region split-secondary ${viewMode === 'source' ? 'source-mirror-pane' : 'preview-mirror-pane'}`}>
                 <div className="pane-head pane-head-sticky">
                   <span className="pane-title">
-                    {viewMode === 'source' ? <FileCode2 size={14} /> : <Eye size={14} />}
-                    {t('只读镜像')}
+                    {viewMode === 'source' ? <FileCode2 size={14} /> : viewMode === 'render' ? <FileText size={14} /> : <Eye size={14} />}
+                    {viewMode === 'source' ? t('Markdown源码') : viewMode === 'render' ? t('当前文档') : t('阅读预览')}
                   </span>
                   <div className="pane-head-tools">
                     <span className="pane-meta">
-                      {viewMode === 'source'
-                        ? t('同一文件 · 独立滚动')
-                        : t('同一文件 · 独立滚动，不跟随左侧')}
+                      {viewMode === 'reading'
+                        ? t('阅读模式 · 只读预览')
+                        : t('同一文件 · 左右均可编辑 · 独立滚动')}
                     </span>
                   </div>
                 </div>
@@ -2577,26 +2634,58 @@ export default function App() {
                   <SourceEditor
                     textareaRef={mirrorSourceRef}
                     value={sourceText}
-                    onChange={() => undefined}
+                    onChange={handleSourceChange}
                     fontKey={sourceFont}
                     fontSize={13 * zooms.source / 100}
                     paged={pagination}
                     pageHeight={pageInfo.contentHeightPx}
-                    readOnly
-                    ariaLabel={t('只读镜像')}
+                    ariaLabel={t('Markdown源码')}
                     language={language}
                   />
+                ) : viewMode === 'render' ? (
+                  <div
+                    className={`split-scroll secondary-editor-scroll ${pagination ? 'paged' : ''}`}
+                    ref={secondaryScrollRef}
+                    onPointerDown={() => { activePaneRef.current = 'secondary'; }}
+                    onFocusCapture={() => { activePaneRef.current = 'secondary'; }}
+                  >
+                    <div
+                      ref={secondaryPaperRef}
+                      className={`paper editor-paper secondary-editor-paper ${pagination ? 'paged render-paged-paper' : ''}`}
+                      style={{
+                        zoom: zooms.render / 100,
+                        ...(pagination ? pagePaperStyle(pageSetup) : {})
+                      } as React.CSSProperties}
+                    >
+                      <RenderPages
+                        paperRef={secondaryPaperRef}
+                        hostRef={secondaryHostRef}
+                        setup={pageSetup}
+                        enabled={pagination}
+                        gapHidden={pageGapHidden}
+                        onToggleGap={() => setPageGapHidden((value) => !value)}
+                        zoom={zooms.render / 100}
+                        revision={tick}
+                        language={language}
+                      />
+                      <div
+                        ref={secondaryHostRef}
+                        className="editor-host"
+                        onFocusCapture={() => { activePaneRef.current = 'secondary'; }}
+                      />
+                    </div>
+                  </div>
                 ) : (
                   <div className={`split-scroll ${pagination ? 'paged' : ''}`} ref={secondaryScrollRef}>
                     <ReadOnlyPreview
                       html={previewHtml}
                       setup={pageSetup}
-                      variant={viewMode === 'reading' ? 'reading' : 'mirror'}
-                      zoom={viewMode === 'reading' ? zooms.reading / 100 : zooms.render / 100}
+                      variant="reading"
+                      zoom={zooms.reading / 100}
                       pagination={pagination}
                       gapHidden={pageGapHidden}
                       onToggleGap={() => setPageGapHidden((value) => !value)}
-                      className={viewMode === 'reading' ? 'reading-paged split-reading-paged' : 'split-render-paged'}
+                      className="reading-paged split-reading-paged"
                       language={language}
                     />
                   </div>
@@ -2669,7 +2758,9 @@ export default function App() {
         <span className={`status-msg ${dirty ? 'dirty' : ''}`}>{dirty ? t('未保存') : t('就绪')}</span>
         <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'source' || viewMode === 'compare' ? t('源码编辑') : t('编辑中')}</span>
         <span>{language === 'en' ? `${tabMetas.length} document${tabMetas.length === 1 ? '' : 's'}` : `${tabMetas.length} 个文档`}</span>
-        {splitVisible && viewMode !== 'compare' ? <span>{t('分屏 · 独立滚动')}</span> : null}
+        {splitVisible && viewMode !== 'compare' ? (
+          <span>{viewMode === 'reading' ? t('分屏 · 阅读预览') : t('分屏 · 双栏可编辑')}</span>
+        ) : null}
         <span>{t('字数')} {stats.words}</span>
         <span>{t('字符数')} {stats.chars}</span>
         <span>{encodingLabel(file?.encoding || 'utf-8')}</span>

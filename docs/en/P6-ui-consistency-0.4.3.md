@@ -5,6 +5,8 @@ Date: 2026-12-03
 
 0.4.3 fixes four inconsistencies in the ribbon: the file entry, the table tools tab, the language menu and the export formats. The top bar now follows WPS more closely, and HTML export is added.
 
+> From 0.4.4 the language trigger shows the opposite UI language; see [P7 Dual-Pane Editing & Interaction Fixes](P7-dual-pane-editing-0.4.4.md).
+
 ## File entry
 
 ![File entry and language button](P6-界面统一-0.4.3.png)
