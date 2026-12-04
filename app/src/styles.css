@@ -3518,6 +3518,88 @@ sub {
   box-shadow: 0 0 0 2px var(--accent-weak);
 }
 
+.compare-left-select {
+  max-width: 170px;
+}
+
+.compare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.compare-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.compare-toggle.active {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+.compare-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.compare-diff-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.compare-diff-scroll .compare-paper-wrap {
+  min-width: 0;
+}
+
+.compare-diff-scroll .compare-paper-wrap > .compare-paged:not(.paged),
+.compare-render .compare-paper-wrap > .compare-paged:not(.paged) {
+  width: 100%;
+  min-width: 0;
+}
+
+.diff-count {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-doc .diff-del {
+  border-radius: 3px;
+  background: rgba(220, 38, 38, 0.1);
+  box-shadow: inset 3px 0 0 rgba(220, 38, 38, 0.72);
+}
+
+.preview-doc .diff-add {
+  border-radius: 3px;
+  background: rgba(22, 163, 74, 0.1);
+  box-shadow: inset 3px 0 0 rgba(22, 163, 74, 0.72);
+}
+
+body[data-theme='dark'] .preview-doc .diff-del {
+  background: rgba(248, 113, 113, 0.14);
+  box-shadow: inset 3px 0 0 rgba(248, 113, 113, 0.82);
+}
+
+body[data-theme='dark'] .preview-doc .diff-add {
+  background: rgba(74, 222, 128, 0.14);
+  box-shadow: inset 3px 0 0 rgba(74, 222, 128, 0.82);
+}
+
 .compare-divider {
   position: relative;
   flex: 0 0 6px;

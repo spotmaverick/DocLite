@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p8-045',
+    group: 'current',
+    zh: 'P8-多文件打开与差异对照-0.4.5.md',
+    en: 'en/P8-multi-file-compare-0.4.5.md',
+    zhTitle: 'P8 多文件打开与差异对照 · 0.4.5',
+    enTitle: 'P8 Multi-File Open & Diff Compare · 0.4.5',
+    zhDesc: '打开多个文件时保留现有页签，支持任意两篇文档对照、可选差异高亮与滚动同步，并精简分屏栏头。',
+    enDesc: 'Keep existing tabs when opening multiple files, compare any two documents, optional diff highlighting and scroll sync, with cleaner split headers.',
+  },
+  {
     id: 'p7-044',
     group: 'current',
     zh: 'P7-双栏编辑-0.4.4.md',
@@ -205,7 +215,7 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.4.4',
+  version: '0.4.5',
   updated: '2026-12-04',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
@@ -424,7 +434,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.4.4</span>
+      <span id="foot-version">DocLite 0.4.5</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -433,7 +443,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.4" target="_blank" rel="noopener">v0.4.4</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.5" target="_blank" rel="noopener">v0.4.5</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>

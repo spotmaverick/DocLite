@@ -349,16 +349,30 @@ ipcMain.handle('dialog:open', async () => {
   if (!mainWindow) return null;
   try {
     const result = await dialog.showOpenDialog(mainWindow, {
-      properties: ['openFile'],
+      properties: ['openFile', 'multiSelections'],
       filters: [
         { name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'txt'] },
         { name: tr('全部文件', 'All files'), extensions: ['*'] }
       ]
     });
-    if (result.canceled || !result.filePaths[0]) return null;
-    return readFileInfo(result.filePaths[0]);
+    if (result.canceled || !result.filePaths.length) return null;
+    return result.filePaths.map((filePath) => {
+      try {
+        return readFileInfo(filePath);
+      } catch (error) {
+        return {
+          path: filePath,
+          name: path.basename(filePath),
+          text: '',
+          encoding: 'utf-8',
+          bom: false,
+          eol: 'LF',
+          error: String(error && error.message ? error.message : error)
+        };
+      }
+    });
   } catch (error) {
-    return { error: String(error && error.message ? error.message : error) };
+    return [{ path: '', name: '', text: '', encoding: 'utf-8', bom: false, eol: 'LF', error: String(error && error.message ? error.message : error) }];
   }
 });
 

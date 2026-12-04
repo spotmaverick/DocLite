@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorView } from 'prosemirror-view';
 import { DOMSerializer, type Node as PMNode } from 'prosemirror-model';
 import { undo, redo } from 'prosemirror-history';
@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Code2,
   Columns2,
+  Diff,
   Eye,
   FileCode2,
   FilePlus,
@@ -48,6 +49,7 @@ import {
   Sun,
   Superscript,
   Undo2,
+  Unlink,
   Workflow,
   Download,
   Search,
@@ -278,12 +280,124 @@ function docToHtml(doc: PMNode): string {
   return container.innerHTML;
 }
 
+interface DiffBlock {
+  key: string;
+  html: string;
+}
+
+interface DiffHtmlResult {
+  leftHtml: string;
+  rightHtml: string;
+  changes: number;
+}
+
+function htmlBlocks(html: string): DiffBlock[] {
+  const template = document.createElement('template');
+  template.innerHTML = html || '';
+  const blocks: DiffBlock[] = [];
+  for (const node of Array.from(template.content.childNodes)) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const element = node as Element;
+      const text = (element.textContent || '').replace(/\s+/g, ' ').trim();
+      blocks.push({
+        key: text ? `${element.tagName.toLowerCase()}:${text}` : `${element.tagName.toLowerCase()}:${element.outerHTML}`,
+        html: element.outerHTML
+      });
+    } else if (node.nodeType === Node.TEXT_NODE && (node.textContent || '').trim()) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = node.textContent;
+      blocks.push({ key: `p:${(node.textContent || '').trim()}`, html: paragraph.outerHTML });
+    }
+  }
+  return blocks;
+}
+
+function addDiffClass(html: string, className: 'diff-del' | 'diff-add'): string {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const element = template.content.firstElementChild;
+  if (!element) return html;
+  element.classList.add(className);
+  return element.outerHTML;
+}
+
+/**
+ * Compare two rendered documents at block level. Unmatched blocks are marked
+ * red on the left and green on the right, so the diff stays readable without
+ * touching the editable document state.
+ */
+function buildDiffHtml(leftHtml: string, rightHtml: string): DiffHtmlResult {
+  const left = htmlBlocks(leftHtml);
+  const right = htmlBlocks(rightHtml);
+  const n = left.length;
+  const m = right.length;
+  const limit = 1_500_000;
+  if (n * m > limit) {
+    return {
+      leftHtml: left.map((block) => addDiffClass(block.html, 'diff-del')).join(''),
+      rightHtml: right.map((block) => addDiffClass(block.html, 'diff-add')).join(''),
+      changes: n + m
+    };
+  }
+
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      dp[i][j] =
+        left[i].key === right[j].key
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const leftClasses: Array<'diff-del' | null> = new Array(n).fill(null);
+  const rightClasses: Array<'diff-add' | null> = new Array(m).fill(null);
+  let i = 0;
+  let j = 0;
+  let changes = 0;
+  while (i < n && j < m) {
+    if (left[i].key === right[j].key) {
+      i += 1;
+      j += 1;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      leftClasses[i] = 'diff-del';
+      changes += 1;
+      i += 1;
+    } else {
+      rightClasses[j] = 'diff-add';
+      changes += 1;
+      j += 1;
+    }
+  }
+  while (i < n) {
+    leftClasses[i] = 'diff-del';
+    changes += 1;
+    i += 1;
+  }
+  while (j < m) {
+    rightClasses[j] = 'diff-add';
+    changes += 1;
+    j += 1;
+  }
+
+  return {
+    leftHtml: left
+      .map((block, index) => (leftClasses[index] ? addDiffClass(block.html, leftClasses[index]!) : block.html))
+      .join(''),
+    rightHtml: right
+      .map((block, index) => (rightClasses[index] ? addDiffClass(block.html, rightClasses[index]!) : block.html))
+      .join(''),
+    changes
+  };
+}
+
 const THEME_KEY = 'doclite.theme';
 const RIBBON_KEY = 'doclite.ribbonCollapsed';
 const GROUP_WIDTH_KEY = 'doclite.groupWidths';
 const PASTE_MODE_KEY = 'doclite.pasteMode';
 const RIBBON_VIEW_KEY = 'doclite.ribbonView';
 const COMPARE_SPLIT_KEY = 'doclite.compareSplit';
+const COMPARE_DIFF_KEY = 'doclite.compareDiff';
 type RibbonLayout = 'standard' | 'compact' | 'two-row';
 type RibbonOrder = 'default' | 'edit-first' | 'style-first';
 interface RibbonView {
@@ -483,7 +597,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState('');
   const [splitOpen, setSplitOpen] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState('active');
-  const [appVersion, setAppVersion] = useState('0.4.4');
+  const [appVersion, setAppVersion] = useState('0.4.5');
   const [languagePreference, setLanguagePreference] = useState<LanguagePreference>(readLanguagePreference);
   const [language, setLanguage] = useState<Language>(() => resolveLanguage(readLanguagePreference()));
   const [languageMenu, setLanguageMenu] = useState(false);
@@ -527,6 +641,7 @@ export default function App() {
   const [splitRatio, setSplitRatio] = useState(50);
   const [compareDragging, setCompareDragging] = useState(false);
   const [syncScroll, setSyncScroll] = useState(true);
+  const [diffMode, setDiffMode] = useState(() => localStorage.getItem(COMPARE_DIFF_KEY) === '1');
   const [sourceText, setSourceText] = useState(SAMPLE);
   const [sourceFont, setSourceFont] = useState<SourceFontKey>(readSourceFont);
   const [previewHtml, setPreviewHtml] = useState('');
@@ -560,6 +675,7 @@ export default function App() {
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const mirrorSourceRef = useRef<HTMLTextAreaElement>(null);
   const secondaryScrollRef = useRef<HTMLDivElement | null>(null);
+  const compareLeftScrollRef = useRef<HTMLDivElement | null>(null);
   const syncingRef = useRef(false);
   const sourceEditingRef = useRef(false);
   const pasteModeRef = useRef<PasteMode>(pasteMode);
@@ -994,6 +1110,10 @@ export default function App() {
   }, [pageGapHidden]);
 
   useEffect(() => {
+    localStorage.setItem(COMPARE_DIFF_KEY, diffMode ? '1' : '0');
+  }, [diffMode]);
+
+  useEffect(() => {
     localStorage.setItem(PAGE_SETUP_KEY, JSON.stringify(pageSetup));
   }, [pageSetup]);
 
@@ -1061,13 +1181,21 @@ export default function App() {
       secondaryScrollRef.current.scrollTop = 0;
       secondaryScrollRef.current.scrollLeft = 0;
     }
+    if (compareLeftScrollRef.current) {
+      compareLeftScrollRef.current.scrollTop = 0;
+      compareLeftScrollRef.current.scrollLeft = 0;
+    }
   }, [splitVisible, splitAxis, viewMode]);
 
   useEffect(() => {
     if (viewMode !== 'compare' || !secondaryScrollRef.current) return;
     secondaryScrollRef.current.scrollTop = 0;
     secondaryScrollRef.current.scrollLeft = 0;
-  }, [compareTargetId, viewMode]);
+    if (compareLeftScrollRef.current) {
+      compareLeftScrollRef.current.scrollTop = 0;
+      compareLeftScrollRef.current.scrollLeft = 0;
+    }
+  }, [compareTargetId, diffMode, viewMode]);
 
   const selectTab = (next: RibbonTab) => {
     setTab(next);
@@ -1272,47 +1400,56 @@ export default function App() {
     [showTab, tabMetaFor]
   );
 
-  const addFileInfo = useCallback(
-    (info: FileInfo | null) => {
-      if (!info) return;
-      if (info.error) {
-        window.alert(`${t('打开失败')}: ${info.error}`);
-        return;
-      }
-      const existing = tabsRef.current.find((tab) => sameFilePath(tab.file?.path, info.path));
-      if (existing) {
-        activateTab(existing.id);
-        setFileMenu(false);
-        return;
-      }
-      const parsed = parseMarkdown(info.text);
-      const tab: DocTab = {
-        id: makeTabId(),
-        file: info,
-        untitled: false,
-        untitledIndex: 0,
-        state: createEditorState(parsed.doc),
-        originalText: parsed.text,
-        savedText: parsed.text,
-        sourceText: parsed.text,
-        previewHtml: docToHtml(parsed.doc),
-        dirty: false
-      };
+  const addFileInfos = useCallback(
+    (infos: FileInfo[] | null) => {
+      if (!infos?.length) return;
+      const failed = infos.filter((info) => info?.error);
+      failed.forEach((info) => window.alert(`${t('打开失败')}: ${info.error}`));
+      const valid = infos.filter((info) => info && !info.error);
+      if (!valid.length) return;
+
+      let next = tabsRef.current;
       const onlyUntouchedSample =
-        tabsRef.current.length === 1 &&
-        tabsRef.current[0].id === 'doc-initial' &&
-        !tabsRef.current[0].dirty &&
-        !tabsRef.current[0].file;
-      if (onlyUntouchedSample) {
-        tabsRef.current = [tab];
-        setTabMetas(tabsRef.current.map(tabMetaFor));
-        showTab(tab);
-      } else {
-        addTabRecord(tab, true);
+        next.length === 1 && next[0].id === 'doc-initial' && !next[0].dirty && !next[0].file;
+      if (onlyUntouchedSample) next = [];
+
+      let activated: DocTab | null = null;
+      for (const info of valid) {
+        const existing = next.find((tab) => sameFilePath(tab.file?.path, info.path));
+        if (existing) {
+          activated = existing;
+          continue;
+        }
+        const parsed = parseMarkdown(info.text);
+        const tab: DocTab = {
+          id: makeTabId(),
+          file: info,
+          untitled: false,
+          untitledIndex: 0,
+          state: createEditorState(parsed.doc),
+          originalText: parsed.text,
+          savedText: parsed.text,
+          sourceText: parsed.text,
+          previewHtml: docToHtml(parsed.doc),
+          dirty: false
+        };
+        next = [...next, tab];
+        activated = tab;
       }
+
+      tabsRef.current = next;
+      setTabMetas(next.map(tabMetaFor));
+      if (activated) showTab(activated);
       setFileMenu(false);
     },
-    [activateTab, addTabRecord, showTab, t, tabMetaFor]
+    [showTab, t, tabMetaFor]
+  );
+
+  const addFileInfo = useCallback(
+    (info: FileInfo | null) => {
+      if (info) addFileInfos([info]);
+    },
+    [addFileInfos]
   );
 
   const openPath = useCallback(
@@ -1334,12 +1471,12 @@ export default function App() {
       return;
     }
     try {
-      const info = await api.openFile();
-      if (info) addFileInfo(info);
+      const infos = await api.openFile();
+      addFileInfos(infos);
     } catch (error) {
       window.alert(`${t('打开失败')}: ${String((error as Error)?.message || error)}`);
     }
-  }, [addFileInfo, api, t]);
+  }, [addFileInfos, api, t]);
 
   const newDocument = useCallback(() => {
     addTabRecord(makeBlankTab(), true);
@@ -1690,8 +1827,9 @@ export default function App() {
 
   const syncPanes = (origin: 'source' | 'render') => {
     if (!syncScroll || viewMode !== 'compare' || syncingRef.current) return;
-    const from = origin === 'source' ? sourceRef.current : secondaryScrollRef.current;
-    const to = origin === 'source' ? secondaryScrollRef.current : sourceRef.current;
+    const left = diffMode ? compareLeftScrollRef.current : sourceRef.current;
+    const from = origin === 'source' ? left : secondaryScrollRef.current;
+    const to = origin === 'source' ? secondaryScrollRef.current : left;
     if (!from || !to) return;
     syncingRef.current = true;
     const topRange = from.scrollHeight - from.clientHeight;
@@ -1909,6 +2047,14 @@ export default function App() {
         : tabsRef.current.find((tab) => tab.id === compareTargetId) || activeTab
       : null;
   const compareTargetHtml = compareTargetTab?.previewHtml ?? previewHtml;
+  const showCompareDiff = viewMode === 'compare' && diffMode;
+  const compareDiff = useMemo(
+    () =>
+      showCompareDiff
+        ? buildDiffHtml(previewHtml, compareTargetHtml)
+        : { leftHtml: previewHtml, rightHtml: compareTargetHtml, changes: 0 },
+    [compareTargetHtml, previewHtml, showCompareDiff]
+  );
 
   return (
     <div className="app">
@@ -1924,7 +2070,7 @@ export default function App() {
           <div className="app-badge" title="Doc Lite">
             <img src={appIcon} alt="Doc Lite" />
           </div>
-          <button className="quick" title={t('打开')} aria-label={t('打开')} onClick={() => void openFile()}>
+          <button className="quick" title={t('打开一个或多个文件')} aria-label={t('打开一个或多个文件')} onClick={() => void openFile()}>
             <FolderOpen size={17} />
           </button>
           <button className="quick" title={t('保存')} aria-label={t('保存')} onClick={save}>
@@ -2065,7 +2211,12 @@ export default function App() {
         {fileMenu ? (
           <div className="file-menu">
             <button onClick={newDocument}><FilePlus size={16} />{t('新建')}</button>
-            <button onClick={() => void openFile()}><FolderOpen size={16} />{t('打开')}…</button>
+            <button
+              onClick={() => void openFile()}
+              title={t('可一次选择多个文件，全部在当前窗口的新标签页打开')}
+            >
+              <FolderOpen size={16} />{t('打开')}…
+            </button>
             <button onClick={save}><Save size={16} />{t('保存')}</button>
             <button onClick={saveAs}><Save size={16} />{t('另存为')}…</button>
             <div className="file-menu-sep" />
@@ -2207,7 +2358,7 @@ export default function App() {
                   label={t('垂直')}
                   title={
                     viewMode === 'compare'
-                      ? t('左右排列，源码与渲染同步滚动')
+                      ? t('左右排列，两篇文档同步滚动')
                       : t('左右分屏，两个窗格独立滚动')
                   }
                   active={splitAxis === 'vertical' && splitVisible}
@@ -2218,7 +2369,7 @@ export default function App() {
                   label={t('水平')}
                   title={
                     viewMode === 'compare'
-                      ? t('上下排列，源码与渲染同步滚动')
+                      ? t('上下排列，两篇文档同步滚动')
                       : t('上下分屏，两个窗格独立滚动')
                   }
                   active={splitAxis === 'horizontal' && splitVisible}
@@ -2229,12 +2380,24 @@ export default function App() {
                   label={t('同步')}
                   title={
                     viewMode === 'compare'
-                      ? t('开启 / 关闭源码与对照文档的滚动同步')
+                      ? t('开启 / 关闭左右文档的滚动同步')
                       : t('仅对照模式支持同步滚动；非对照分屏始终独立滚动')
                   }
                   active={syncScroll && viewMode === 'compare'}
                   disabled={viewMode !== 'compare'}
                   onClick={() => setSyncScroll((value) => !value)}
+                />
+                <ToolButton
+                  icon={Diff}
+                  label={t('差异')}
+                  title={
+                    viewMode === 'compare'
+                      ? t('高亮显示左右两篇文档的块级差异；开启后左右两栏为只读')
+                      : t('仅对照模式支持差异高亮')
+                  }
+                  active={diffMode && viewMode === 'compare'}
+                  disabled={viewMode !== 'compare'}
+                  onClick={() => setDiffMode((value) => !value)}
                 />
               </Group>
               <Group label={t('显示')} {...groupProps('显示')}>
@@ -2435,17 +2598,27 @@ export default function App() {
                 {viewMode === 'render' ? <FileText size={14} /> : <Eye size={14} />}
                 {activeTab ? tabTitle(activeTab) : t('当前文档')}
               </span>
-              <span className="pane-meta">
-                {viewMode === 'render' ? t('左侧 · 可编辑') : t('左侧 · 当前文档')}
-              </span>
             </div>
           ) : null}
           {viewMode === 'compare' ? (
-            <section className="source-pane compare-source" onPointerEnter={() => setCompareZoomSide('source')}>
+            <section className={`source-pane compare-source ${showCompareDiff ? 'compare-diff-source' : ''}`} onPointerEnter={() => setCompareZoomSide('source')}>
               <div className="pane-head">
-                <span className="pane-title"><FileCode2 size={14} /> {t('Markdown源码')}</span>
+                <span className="pane-title"><FileCode2 size={14} /> {t('左侧文档')}</span>
                 <div className="pane-head-tools">
-                  <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} />
+                  <select
+                    className="compare-doc-select compare-left-select"
+                    value={activeTabId}
+                    aria-label={t('选择左侧文档')}
+                    title={t('选择左侧文档')}
+                    onChange={(event) => activateTab(event.target.value, true)}
+                  >
+                    {tabMetas.map((meta) => (
+                      <option key={meta.id} value={meta.id}>
+                        {metaTitle(meta)}
+                      </option>
+                    ))}
+                  </select>
+                  {!showCompareDiff ? <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} /> : null}
                   <span className="pane-meta">
                     {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')}
                     {pagination ? ` · ${pageSetupLabel(pageSetup, language)} · ${t('约')} ${sourcePageStats(sourceText, 13 * zooms.compareSource / 100, pageInfo.contentHeightPx).pages} ${t('页')}` : ''}
@@ -2457,18 +2630,36 @@ export default function App() {
                   </span>
                 </div>
               </div>
-              <SourceEditor
-                textareaRef={sourceRef}
-                value={sourceText}
-                onChange={handleSourceChange}
-                onScroll={() => syncPanes('source')}
-                fontKey={sourceFont}
-                fontSize={13 * zooms.compareSource / 100}
-                paged={pagination}
-                pageHeight={pageInfo.contentHeightPx}
-                ariaLabel={t('Markdown源码')}
-                language={language}
-              />
+              {showCompareDiff ? (
+                <div className="compare-diff-scroll" ref={compareLeftScrollRef} onScroll={() => syncPanes('source')}>
+                  <div className="compare-paper-wrap">
+                    <ReadOnlyPreview
+                      html={compareDiff.leftHtml}
+                      setup={pageSetup}
+                      variant="compare"
+                      zoom={zooms.compareSource / 100}
+                      pagination={pagination}
+                      gapHidden={pageGapHidden}
+                      onToggleGap={() => setPageGapHidden((value) => !value)}
+                      className="compare-paged"
+                      language={language}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <SourceEditor
+                  textareaRef={sourceRef}
+                  value={sourceText}
+                  onChange={handleSourceChange}
+                  onScroll={() => syncPanes('source')}
+                  fontKey={sourceFont}
+                  fontSize={13 * zooms.compareSource / 100}
+                  paged={pagination}
+                  pageHeight={pageInfo.contentHeightPx}
+                  ariaLabel={t('Markdown源码')}
+                  language={language}
+                />
+              )}
             </section>
           ) : viewMode === 'source' ? (
             <section className={`source-pane full-source ${splitVisible ? 'in-split' : ''}`}>
@@ -2477,8 +2668,8 @@ export default function App() {
                 <div className="pane-head-tools">
                   <SourceFontPicker value={sourceFont} onChange={setSourceFont} language={language} />
                   <span className="pane-meta">
-                    {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')} ·{' '}
-                    {splitVisible ? t('右侧可编辑 · 独立滚动') : t('直接编辑将同步渲染')}
+                    {sourceText.split('\n').length} {t('行')} · {sourceText.length} {t('字符')}
+                    {!splitVisible ? ` · ${t('直接编辑将同步渲染')}` : ''}
                     {pagination ? ` · ${pageSetupLabel(pageSetup, language)} · ${t('约')} ${sourcePageStats(sourceText, 13 * zooms.source / 100, pageInfo.contentHeightPx).pages} ${t('页')}` : ''}
                   </span>
                   <span className="pane-zoom">
@@ -2569,18 +2760,18 @@ export default function App() {
             />
             {viewMode === 'compare' ? (
               <section
-                className="secondary-region compare-render"
+                className={`secondary-region compare-render ${showCompareDiff ? 'compare-diff-render' : ''}`}
                 ref={secondaryScrollRef}
                 onPointerEnter={() => setCompareZoomSide('render')}
                 onScroll={() => syncPanes('render')}
               >
                 <div className="pane-head pane-head-sticky">
-                  <span className="pane-title"><FileText size={14} /> {t('对照文档')}</span>
+                  <span className="pane-title"><FileText size={14} /> {t('右侧文档')}</span>
                   <div className="pane-head-tools">
                     <select
                       className="compare-doc-select"
                       value={compareTargetId}
-                      aria-label={t('选择对照文档')}
+                      aria-label={t('选择右侧文档')}
                       title={t('选择要固定到右侧的文档')}
                       onChange={(event) => setCompareTargetId(event.target.value)}
                     >
@@ -2591,9 +2782,35 @@ export default function App() {
                         </option>
                       ))}
                     </select>
-                    <span className="pane-meta">
-                      {syncScroll ? t('滚动同步') : t('滚动同步已关闭')}
-                    </span>
+                    <button
+                      type="button"
+                      className={`compare-toggle ${diffMode ? 'active' : ''}`}
+                      title={t('高亮显示两侧差异')}
+                      aria-pressed={diffMode}
+                      onClick={() => setDiffMode((value) => !value)}
+                    >
+                      <Diff size={13} />
+                      <span>{t('差异')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`compare-toggle ${syncScroll ? 'active' : ''}`}
+                      title={t('开启 / 关闭两栏滚动同步')}
+                      aria-pressed={syncScroll}
+                      onClick={() => setSyncScroll((value) => !value)}
+                    >
+                      {syncScroll ? <Link2 size={13} /> : <Unlink size={13} />}
+                      <span>{t('同步')}</span>
+                    </button>
+                    {showCompareDiff ? (
+                      <span className={`pane-meta ${compareDiff.changes ? 'diff-count' : ''}`}>
+                        {compareDiff.changes
+                          ? language === 'en'
+                            ? `${compareDiff.changes} changes`
+                            : `${compareDiff.changes} 处差异`
+                          : t('无差异')}
+                      </span>
+                    ) : null}
                     <span className="pane-zoom">
                       <button onClick={() => changeZoom(-10, 'compareRender')}>−</button>
                       {zooms.compareRender}%
@@ -2603,7 +2820,7 @@ export default function App() {
                 </div>
                 <div className="compare-paper-wrap">
                   <ReadOnlyPreview
-                    html={compareTargetHtml}
+                    html={showCompareDiff ? compareDiff.rightHtml : compareTargetHtml}
                     setup={pageSetup}
                     variant="compare"
                     zoom={zooms.compareRender / 100}
@@ -2622,13 +2839,6 @@ export default function App() {
                     {viewMode === 'source' ? <FileCode2 size={14} /> : viewMode === 'render' ? <FileText size={14} /> : <Eye size={14} />}
                     {viewMode === 'source' ? t('Markdown源码') : viewMode === 'render' ? t('当前文档') : t('阅读预览')}
                   </span>
-                  <div className="pane-head-tools">
-                    <span className="pane-meta">
-                      {viewMode === 'reading'
-                        ? t('阅读模式 · 只读预览')
-                        : t('同一文件 · 左右均可编辑 · 独立滚动')}
-                    </span>
-                  </div>
                 </div>
                 {viewMode === 'source' ? (
                   <SourceEditor
@@ -2756,7 +2966,7 @@ export default function App() {
 
       <footer className="statusbar">
         <span className={`status-msg ${dirty ? 'dirty' : ''}`}>{dirty ? t('未保存') : t('就绪')}</span>
-        <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'source' || viewMode === 'compare' ? t('源码编辑') : t('编辑中')}</span>
+        <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'compare' ? (showCompareDiff ? t('差异对比', 'Diff compare') : t('源码对照', 'Source compare')) : viewMode === 'source' ? t('源码编辑') : t('编辑中')}</span>
         <span>{language === 'en' ? `${tabMetas.length} document${tabMetas.length === 1 ? '' : 's'}` : `${tabMetas.length} 个文档`}</span>
         {splitVisible && viewMode !== 'compare' ? (
           <span>{viewMode === 'reading' ? t('分屏 · 阅读预览') : t('分屏 · 双栏可编辑')}</span>

@@ -50,7 +50,7 @@ interface ExportResult {
 }
 
 interface DocLiteAPI {
-  openFile(): Promise<FileInfo | null>;
+  openFile(): Promise<FileInfo[] | null>;
   readFile(path: string): Promise<FileInfo>;
   saveFile(payload: SavePayload): Promise<SaveResult>;
   saveFileAs(payload: SavePayload): Promise<SaveResult | null>;

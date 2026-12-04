@@ -1,6 +1,6 @@
 {
   "name": "doc-lite",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "private": true,
   "description": "小文 Doc Lite - 轻量 Markdown 桌面编辑器",
   "main": "electron/main.js",
