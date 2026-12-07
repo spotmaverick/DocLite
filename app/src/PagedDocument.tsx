@@ -3,38 +3,9 @@ import { hydrateMermaid } from './editor/mermaid';
 import { PAGE_GAP, buildPageLayouts, pageMetrics, type PageSetup } from './pageSetup';
 import { pageNumberLabel, translate, type Language } from './i18n';
 import { PageMarginMarks } from './PageMarginMarks';
+import { paginateRenderedHtml } from './pagination';
 
 type PageVariant = 'reading' | 'compare' | 'print';
-
-function splitTopLevel(root: HTMLElement, contentHeight: number): string[] {
-  const children = Array.from(root.children) as HTMLElement[];
-  if (!children.length) return [''];
-
-  const rootTop = root.getBoundingClientRect().top;
-  const pages: HTMLElement[][] = [];
-  let current: HTMLElement[] = [];
-  let pageBaseTop = 0;
-
-  for (const child of children) {
-    const style = window.getComputedStyle(child);
-    const marginTop = Number.parseFloat(style.marginTop) || 0;
-    const marginBottom = Number.parseFloat(style.marginBottom) || 0;
-    const top = child.getBoundingClientRect().top - rootTop;
-    const bottom = child.getBoundingClientRect().bottom - rootTop;
-    const extent = bottom + marginBottom;
-    const relativeEnd = extent - pageBaseTop;
-
-    if (current.length && relativeEnd > contentHeight + 0.5) {
-      pages.push(current);
-      current = [child];
-      pageBaseTop = Math.max(0, top - marginTop);
-    } else {
-      current.push(child);
-    }
-  }
-  if (current.length) pages.push(current);
-  return pages.map((page) => page.map((child) => child.outerHTML).join(''));
-}
 
 export function PagedDocument({
   html,
@@ -67,35 +38,15 @@ export function PagedDocument({
     setPages([]);
 
     const build = async () => {
-      const host = document.createElement('div');
-      host.setAttribute('aria-hidden', 'true');
-      host.style.cssText =
-        'position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none;z-index:-1;';
-      host.style.width = `${metrics.contentWidthPx}px`;
-      const content = document.createElement('div');
-      content.className = `ProseMirror page-measure ${variant === 'reading' ? 'preview-doc reading-doc' : variant === 'print' ? 'print-measure' : 'preview-doc'}`;
-      content.innerHTML = html;
-      host.appendChild(content);
-      document.body.appendChild(host);
-
       try {
-        await hydrateMermaid(host);
-        await new Promise<void>((resolve) => {
-          let settled = false;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            resolve();
-          };
-          window.requestAnimationFrame(() => window.requestAnimationFrame(finish));
-          window.setTimeout(finish, 300);
-        });
+        const next = await paginateRenderedHtml({ html, setup, variant });
         if (cancelled) return;
-        const next = splitTopLevel(content, metrics.contentHeightPx);
-        setPages(next);
+        setPages(next.length ? next : ['']);
         setReady(true);
-      } finally {
-        host.remove();
+      } catch {
+        if (cancelled) return;
+        setPages([html]);
+        setReady(true);
       }
     };
 
@@ -103,7 +54,7 @@ export function PagedDocument({
     return () => {
       cancelled = true;
     };
-  }, [html, metrics.contentHeightPx, metrics.contentWidthPx, variant]);
+  }, [html, setup, variant]);
 
   useEffect(() => {
     if (!pages.length) return;

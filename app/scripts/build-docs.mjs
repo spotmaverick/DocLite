@@ -10,6 +10,16 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
+    id: 'p9-046',
+    group: 'current',
+    zh: 'P9-分页拆分-0.4.6.md',
+    en: 'en/P9-pagination-splitting-0.4.6.md',
+    zhTitle: 'P9 分页拆分列表、表格与代码块 · 0.4.6',
+    enTitle: 'P9 Pagination Splitting for Lists, Tables and Code Blocks · 0.4.6',
+    zhDesc: '长列表、长表格和长代码块跨页拆分；渲染分页改为只读预览，阅读、对照、打印共用新分页器。',
+    enDesc: 'Long lists, tables and code blocks split across pages; Render pagination becomes a read-only preview shared with Reading, Compare and Print.',
+  },
+  {
     id: 'p8-045',
     group: 'current',
     zh: 'P8-多文件打开与差异对照-0.4.5.md',
@@ -215,8 +225,8 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.4.5',
-  updated: '2026-12-04',
+  version: '0.4.6',
+  updated: '2026-12-07',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },
     { id: 'guides', zh: '使用与实现', en: 'Guides & implementation' },
@@ -434,7 +444,7 @@ const html = `<!doctype html>
     </div>
     <nav class="nav" id="nav" aria-label="Documentation"></nav>
     <div class="sidebar-foot">
-      <span id="foot-version">DocLite 0.4.5</span>
+      <span id="foot-version">DocLite ${payload.version}</span>
       <span>MIT License</span>
     </div>
   </aside>
@@ -443,7 +453,7 @@ const html = `<!doctype html>
       <div class="crumbs"><span id="crumb-group">文档</span><span>/</span><strong id="crumb-title"></strong></div>
       <div class="top-actions">
         <a class="btn" id="repo-link" href="https://github.com/spotmaverick/DocLite" target="_blank" rel="noopener">GitHub</a>
-        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v0.4.5" target="_blank" rel="noopener">v0.4.5</a>
+        <a class="btn" id="release-link" href="https://github.com/spotmaverick/DocLite/releases/tag/v${payload.version}" target="_blank" rel="noopener">v${payload.version}</a>
         <button class="btn btn-primary" id="print-btn" type="button">打印</button>
       </div>
     </div>
