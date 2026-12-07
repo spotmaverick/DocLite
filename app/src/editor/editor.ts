@@ -1,5 +1,5 @@
-import { EditorState } from 'prosemirror-state';
-import { EditorView, type NodeView } from 'prosemirror-view';
+import { EditorState, Plugin, PluginKey } from 'prosemirror-state';
+import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirror-view';
 import { keymap } from 'prosemirror-keymap';
 import { baseKeymap, toggleMark, setBlockType, chainCommands } from 'prosemirror-commands';
 import { history, undo, redo } from 'prosemirror-history';
@@ -207,13 +207,84 @@ class CodeBlockNodeView implements NodeView {
   }
 }
 
+export interface CodePageBreak {
+  pos: number;
+  extra: number;
+  key: string;
+}
+
+export const codePageBreakKey = new PluginKey<CodePageBreak[]>('doclite-code-page-breaks');
+
+/**
+ * Page breaks inside a fenced code block.
+ *
+ * A code block is one ProseMirror textblock, so it cannot be split into several
+ * editable blocks without mutating the document. Instead a block-level widget
+ * is inserted at a line boundary; it occupies the blank band at the page
+ * boundary and pushes the following lines to the next page while the block
+ * stays one editable textblock.
+ */
+const codePageBreakPlugin = new Plugin<CodePageBreak[]>({
+  key: codePageBreakKey,
+  state: {
+    init: () => [],
+    apply(tr, value) {
+      const meta = tr.getMeta(codePageBreakKey) as CodePageBreak[] | undefined;
+      if (meta) return meta;
+      // Any real edit invalidates measured offsets; RenderPages recalculates
+      // them from the new document on the next layout pass.
+      return tr.docChanged ? [] : value;
+    }
+  },
+  props: {
+    decorations(state) {
+      const breaks = codePageBreakKey.getState(state);
+      if (!breaks?.length) return null;
+      return DecorationSet.create(
+        state.doc,
+        breaks.map((item) =>
+          Decoration.widget(
+            item.pos,
+            () => {
+              const span = document.createElement('span');
+              span.className = 'code-page-break';
+              span.style.height = `${Math.max(0, item.extra)}px`;
+              span.setAttribute('aria-hidden', 'true');
+              span.contentEditable = 'false';
+              return span;
+            },
+            { side: 1, key: item.key, ignoreSelection: true }
+          )
+        )
+      );
+    }
+  }
+});
+
+export function setCodePageBreaks(view: EditorView, breaks: CodePageBreak[]) {
+  const current = codePageBreakKey.getState(view.state) || [];
+  if (
+    current.length === breaks.length &&
+    current.every(
+      (item, index) =>
+        item.pos === breaks[index].pos &&
+        item.extra === breaks[index].extra &&
+        item.key === breaks[index].key
+    )
+  ) {
+    return;
+  }
+  view.dispatch(view.state.tr.setMeta(codePageBreakKey, breaks));
+}
+
 export function buildPlugins() {
   return [
     history(),
     markKeymap,
     structureKeymap,
     keymap(baseKeymap),
-    tableEditing()
+    tableEditing(),
+    codePageBreakPlugin
   ];
 }
 

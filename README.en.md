@@ -2,7 +2,7 @@
 
 A lightweight, focused, Word-style Markdown desktop editor. Built with Electron + React + TypeScript + ProseMirror for editing, reading, formatting, diagramming and exporting local Markdown files.
 
-Current version: `0.4.6` (2026-12-07)
+Current version: `0.4.7` (2026-12-07)
 
 [中文](README.md) | **English** · [Documentation Center](docs/index.html)
 
@@ -11,7 +11,7 @@ Current version: `0.4.6` (2026-12-07)
 - **Multi-file tabs**: a WPS-style tab strip supports one-click new, open, switch, close and overflow scrolling. `File > Open` accepts multiple files and appends them without closing the current document. Tabs show unsaved markers, keep their own undo history and cursor position, and cycle with `Ctrl+Tab`.
 - **Four views**: rendered, source, side-by-side and reading; pagination, page setup, zoom and print preview are supported.
 - **Word-style ribbon**: a WPS-style three-line **File** entry, Home / Insert / View / Help plus a contextual **Table tools** tab that appears while the cursor is in a table. Right-click the ribbon to configure button labels, group labels, centering, auto-hide, pinning, layout mode and group order.
-- **Word-style pagination**: rendered view stays continuously editable; enabling pagination switches to a read-only paginated preview, and the Edit button returns to continuous editing. In split view the left side previews pages while the right side edits. Reading, compare, print and the render preview share one paginator, so long lists, tables and code blocks split across pages; tables repeat their header on continuation pages and code continues by line. Each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side and drawing a 3px page-boundary rule through the strip.
+- **Word-style pagination**: Render stays editable when pagination is on; typing, deleting, undo and selection all happen in the original document, and page count and break offsets are recalculated after every edit. Long lists (including nested lists), tables and code blocks split by line across pages; tables repeat their header on continuation pages and code continues by whole lines without changing the Markdown source. Both panes of a split view remain editable. Each content box has corner margin guides; page numbers sit centered in the footer; double-click the gap between pages to hide it while keeping a precise 3 mm strip on each side and drawing a 3px page-boundary rule through the strip.
 - **Same-file dual editing**: rendered, source and reading views split vertically or horizontally, showing two positions in the same file with independent scrolling. In rendered and source splits both panes are editable and share the document, selection and undo history; reading splits stay read-only.
 - **Multi-file compare**: either pane can select any open document; diff highlighting and scroll sync are optional. Diff view marks removed blocks red and added blocks green, reports the number of differences, and restores editable source when switched off.
 - **Eye-care and dark modes**: eye-care changes only the workspace and paper background while foreground colors stay unchanged. Dark mode also switches the workspace, paper, menus and every scrollbar to dark.
@@ -70,7 +70,8 @@ The [Documentation Center](docs/index.html) detects the system language, lets yo
 
 > GitHub renders Markdown but does not execute HTML; open `docs/index.html` locally for automatic language selection.
 
-- [P9 0.4.6 pagination splitting for lists, tables and code blocks](docs/en/P9-pagination-splitting-0.4.6.md)
+- [P10 0.4.7 editable render pagination and page splits](docs/en/P10-editable-render-pagination-0.4.7.md)
+- [P9 0.4.6 pagination splitting for lists, tables and code blocks (its read-only render preview was withdrawn in 0.4.7)](docs/en/P9-pagination-splitting-0.4.6.md)
 - [P8 0.4.5 multi-file open and diff compare](docs/en/P8-multi-file-compare-0.4.5.md)
 - [P7 0.4.4 dual-pane editing and interaction fixes](docs/en/P7-dual-pane-editing-0.4.4.md)
 - [P6 0.4.3 UI consistency and HTML export](docs/en/P6-ui-consistency-0.4.3.md)

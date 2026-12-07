@@ -10,14 +10,24 @@ const docsDir = path.join(rootDir, 'docs');
 
 const DOCS = [
   {
-    id: 'p9-046',
+    id: 'p10-047',
     group: 'current',
+    zh: 'P10-可编辑分页-0.4.7.md',
+    en: 'en/P10-editable-render-pagination-0.4.7.md',
+    zhTitle: 'P10 渲染模式可编辑分页与跨页拆分 · 0.4.7',
+    enTitle: 'P10 Editable Render Pagination & Page Splits · 0.4.7',
+    zhDesc: '撤回只读分页预览：渲染模式保持可编辑，编辑后实时重算分页；长列表、长表格和长代码块继续按行跨页。',
+    enDesc: 'Removes the read-only preview: Render stays editable and repaginates live; long lists, tables and code blocks keep splitting by line.',
+  },
+  {
+    id: 'p9-046',
+    group: 'archive',
     zh: 'P9-分页拆分-0.4.6.md',
     en: 'en/P9-pagination-splitting-0.4.6.md',
     zhTitle: 'P9 分页拆分列表、表格与代码块 · 0.4.6',
     enTitle: 'P9 Pagination Splitting for Lists, Tables and Code Blocks · 0.4.6',
-    zhDesc: '长列表、长表格和长代码块跨页拆分；渲染分页改为只读预览，阅读、对照、打印共用新分页器。',
-    enDesc: 'Long lists, tables and code blocks split across pages; Render pagination becomes a read-only preview shared with Reading, Compare and Print.',
+    zhDesc: '0.4.6 的首次分页拆分实现；其中渲染分页曾改为只读预览，已在 0.4.7 撤回。',
+    enDesc: 'The first pagination-splitting implementation in 0.4.6; its read-only render preview was withdrawn in 0.4.7.',
   },
   {
     id: 'p8-045',
@@ -225,7 +235,7 @@ function cleanMarkdown(text) {
 }
 
 const payload = {
-  version: '0.4.6',
+  version: '0.4.7',
   updated: '2026-12-07',
   groups: [
     { id: 'current', zh: '当前版本', en: 'Current release' },

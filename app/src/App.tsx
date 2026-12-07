@@ -61,7 +61,7 @@ import {
 } from 'lucide-react';
 import { schema } from './editor/schema';
 import { parseMarkdown, serializeDoc } from './editor/markdown';
-import { mountEditor, mountEditorAtState, createEditorState, resetEditor, type PasteMode } from './editor/editor';
+import { mountEditor, mountEditorAtState, createEditorState, resetEditor, setCodePageBreaks, type PasteMode } from './editor/editor';
 import * as cmd from './editor/commands';
 import { hydrateMermaid, resetMermaidCache } from './editor/mermaid';
 import { buildHtmlExport, cleanExportHtml, plainTextFromHtml } from './editor/exporters';
@@ -88,7 +88,7 @@ import {
   type PageSetup
 } from './pageSetup';
 import { PagedDocument } from './PagedDocument';
-import { RenderPages } from './RenderPages';
+import { RenderPages, type CodeBreakRequest } from './RenderPages';
 import { FindBar } from './FindBar';
 import { SourceEditor, SourceFontPicker } from './SourceEditor';
 import { DocumentTabs, type DocTabMeta } from './DocumentTabs';
@@ -910,6 +910,44 @@ export default function App() {
     setTableState(cmd.getTableState(view));
     setHeading(headingLevel(view));
     setTick((value) => value + 1);
+  }, []);
+
+  const applyCodeBreaks = useCallback((items: CodeBreakRequest[]) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const breaks: { pos: number; extra: number; key: string }[] = [];
+    for (const item of items) {
+      try {
+        breaks.push({
+          pos: view.posAtDOM(item.node, item.offset),
+          extra: item.extra,
+          key: item.key
+        });
+      } catch {
+        // The measured text node can be detached by an editor update between
+        // the layout pass and this callback; the next revision recalculates.
+      }
+    }
+    setCodePageBreaks(view, breaks);
+  }, []);
+
+  const applySecondaryCodeBreaks = useCallback((items: CodeBreakRequest[]) => {
+    const view = secondaryViewRef.current;
+    if (!view) return;
+    const breaks: { pos: number; extra: number; key: string }[] = [];
+    for (const item of items) {
+      try {
+        breaks.push({
+          pos: view.posAtDOM(item.node, item.offset),
+          extra: item.extra,
+          key: item.key
+        });
+      } catch {
+        // The measured text node can be detached by an editor update between
+        // the layout pass and this callback; the next revision recalculates.
+      }
+    }
+    setCodePageBreaks(view, breaks);
   }, []);
 
   const applyEditorState = useCallback(
@@ -2714,64 +2752,26 @@ export default function App() {
               )}
             </div>
           ) : null}
-          {viewMode === 'render' && pagination ? (
-            <div className="reading-surface render-preview-surface">
-              <div className="render-preview-bar">
-                <span className="render-preview-title">
-                  <Eye size={14} />
-                  <span>
-                    {t('分页预览')} · {pageSetupLabel(pageSetup, language)} · {t('列表、表格、代码块可跨页拆分')}
-                  </span>
-                </span>
-                {splitVisible ? (
-                  <span className="render-preview-note">{t('在右侧编辑，左侧实时分页')}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="render-preview-edit"
-                    onClick={() => {
-                      setPagination(false);
-                      window.setTimeout(() => viewRef.current?.focus(), 0);
-                    }}
-                  >
-                    {t('编辑')}
-                  </button>
-                )}
-              </div>
-              <ReadOnlyPreview
-                html={previewHtml}
-                setup={pageSetup}
-                variant="mirror"
-                zoom={zooms.render / 100}
-                pagination={pagination}
-                gapHidden={pageGapHidden}
-                onToggleGap={() => setPageGapHidden((value) => !value)}
-                className="render-preview-paged"
-                language={language}
-              />
-            </div>
-          ) : null}
           <div
             ref={renderPaperRef}
-            className={`paper editor-paper ${viewMode === 'render' ? '' : 'hidden-paper'} ${pagination ? 'paged render-paged-paper' : ''} ${viewMode === 'render' && pagination ? 'editor-paper-preview-source' : ''}`}
+            className={`paper editor-paper ${viewMode === 'render' ? '' : 'hidden-paper'} ${pagination ? 'paged render-paged-paper' : ''}`}
             style={{
               zoom: zooms.render / 100,
               ...(pagination ? pagePaperStyle(pageSetup) : {})
             } as React.CSSProperties}
           >
-            {viewMode === 'render' && pagination ? null : (
-              <RenderPages
-                paperRef={renderPaperRef}
-                hostRef={hostRef}
-                setup={pageSetup}
-                enabled={pagination && viewMode === 'render'}
-                gapHidden={pageGapHidden}
-                onToggleGap={() => setPageGapHidden((value) => !value)}
-                zoom={zooms.render / 100}
-                revision={tick}
-                language={language}
-              />
-            )}
+            <RenderPages
+              paperRef={renderPaperRef}
+              hostRef={hostRef}
+              setup={pageSetup}
+              enabled={pagination && viewMode === 'render'}
+              gapHidden={pageGapHidden}
+              onToggleGap={() => setPageGapHidden((value) => !value)}
+              onCodeBreaks={applyCodeBreaks}
+              zoom={zooms.render / 100}
+              revision={tick}
+              language={language}
+            />
             <div ref={hostRef} className="editor-host" onFocusCapture={() => { activePaneRef.current = 'primary'; }} />
           </div>
         </div>
@@ -2913,6 +2913,7 @@ export default function App() {
                         enabled={pagination}
                         gapHidden={pageGapHidden}
                         onToggleGap={() => setPageGapHidden((value) => !value)}
+                        onCodeBreaks={applySecondaryCodeBreaks}
                         zoom={zooms.render / 100}
                         revision={tick}
                         language={language}
@@ -3005,10 +3006,10 @@ export default function App() {
 
       <footer className="statusbar">
         <span className={`status-msg ${dirty ? 'dirty' : ''}`}>{dirty ? t('未保存') : t('就绪')}</span>
-        <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'compare' ? (showCompareDiff ? t('差异对比', 'Diff compare') : t('源码对照', 'Source compare')) : viewMode === 'source' ? t('源码编辑') : viewMode === 'render' && pagination ? (splitVisible ? t('左侧分页预览') : t('只读分页预览')) : t('编辑中')}</span>
+        <span>{viewMode === 'reading' ? t('只读阅读') : viewMode === 'compare' ? (showCompareDiff ? t('差异对比', 'Diff compare') : t('源码对照', 'Source compare')) : viewMode === 'source' ? t('源码编辑') : t('编辑中')}</span>
         <span>{language === 'en' ? `${tabMetas.length} document${tabMetas.length === 1 ? '' : 's'}` : `${tabMetas.length} 个文档`}</span>
         {splitVisible && viewMode !== 'compare' ? (
-          <span>{viewMode === 'reading' ? t('分屏 · 阅读预览') : viewMode === 'render' && pagination ? t('分屏 · 左侧分页预览', 'Split · left paginated preview') : t('分屏 · 双栏可编辑')}</span>
+          <span>{viewMode === 'reading' ? t('分屏 · 阅读预览') : t('分屏 · 双栏可编辑')}</span>
         ) : null}
         <span>{t('字数')} {stats.words}</span>
         <span>{t('字符数')} {stats.chars}</span>

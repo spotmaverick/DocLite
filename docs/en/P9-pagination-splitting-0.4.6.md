@@ -3,6 +3,8 @@
 Version: `0.4.6`  
 Date: 2026-12-07
 
+> 0.4.7 withdrew the read-only render preview described on this page: Render mode now stays editable and repaginates live. This page is kept as the record of the first pagination-splitting implementation in 0.4.6.
+
 0.4.6 fixes pagination that previously moved whole top-level blocks to the next page. Long lists, tables and code blocks can now split across pages, producing results much closer to Word / WPS continuous pagination. Reading, compare, print and render pagination share the same paginator.
 
 ## Render pagination becomes a read-only preview

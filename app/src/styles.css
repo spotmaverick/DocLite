@@ -2035,6 +2035,38 @@ html[lang='en'] .table-ribbon-style span {
   user-select: none;
 }
 
+/* Repeated table headers are a visual overlay; the editable table body stays
+   in the ProseMirror flow underneath. */
+.render-table-header-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+}
+
+.render-table-header-overlay {
+  position: absolute;
+  overflow: hidden;
+}
+
+.render-table-header-doc {
+  pointer-events: none;
+  user-select: none;
+}
+
+.render-table-header-doc table {
+  margin: 0 !important;
+  background: var(--paper);
+}
+
+.render-table-header-doc table > thead > tr > th,
+.render-table-header-doc table > thead > tr > td,
+.render-table-header-doc table > tbody > tr > th,
+.render-table-header-doc table > tbody > tr > td {
+  background: var(--paper);
+}
+
 .render-pages.gap-hidden .render-page-label {
   padding: 0 4px;
   font-size: 9px;
@@ -2106,6 +2138,19 @@ html[lang='en'] .table-ribbon-style span {
 .render-paged-paper .editor-host {
   position: relative;
   z-index: 2;
+}
+
+/* A block-level widget inside a fenced code block. It keeps the block a
+   single editable textblock while carrying the lines after it to the next
+   page; the band paints the paper colour so the code background does not
+   bleed through the inter-page gap. */
+.ProseMirror .code-page-break {
+  display: block;
+  margin-left: -16px;
+  margin-right: -16px;
+  background: var(--paper);
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Render pagination is an accurate read-only preview. The editable ProseMirror
